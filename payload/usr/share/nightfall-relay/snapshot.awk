@@ -12,7 +12,7 @@ function str(v){return v==""?"null":q(v)}
 function num(v){return (v!="" && v ~ /^-?[0-9]+([.][0-9]+)?$/)?sprintf("%.9g",v+0):"null"}
 function countnum(v){return v ~ /^[0-9]+$/ ? sprintf("%.0f",v+0) : "null"}
 function mac(v,    a,i){if(split(v,a,":")!=6)return "";for(i=1;i<=6;i++)if(a[i]!~/^[[:xdigit:]][[:xdigit:]]$/)return "";return tolower(v)}
-function fields(v,a){gsub(/^[[:space:]]+|[[:space:]]+$/,"",v);return split(v,a,/[[:space:]]+/)}
+function fields(v,a,    k0){for(k0 in a)delete a[k0];gsub(/^[[:space:]]+|[[:space:]]+$/,"",v);return split(v,a,/[[:space:]]+/)}
 function one(p,    s,n){n=(getline s < p); close(p);return n>0?s:""}
 function ifok(s){return length(s)>0 && length(s)<=15 && s~/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/}
 function indexed(c,x){return c==0?x:"," x}
@@ -29,13 +29,15 @@ function parse_dev(    cmd,l,a,d,n,p,ssid,parts){
     else if(a[1]=="addr")own[d]=mac(a[2])
   } iwok=(close(cmd)==0)
 }
-function leases_read(    f,s,a,m,lines){
+function leases_read(    f,s,a,m,lines,r,key){
   f=sysroot "/tmp/dhcp.leases"
-  while((getline s < f)>0 && ++lines<=4096){fields(s,a);m=mac(a[2]);
-    if(m && a[1]~/^[0-9]+$/ && (a[1]==0 || a[1]+0>epoch) && a[4]!="" && a[4]!="*"){
+  while((r=getline s < f)>0 && ++lines<=4096){fields(s,a);m=mac(a[2]);
+    if(m && a[1]~/^[0-9]+$/ && (a[1]==0 || a[1]+0>epoch)){
+      key=m "|" a[3];if(!(key in leaseSeen)){leaseSeen[key]=1;leaseCount++}
+      if(a[4]=="" || a[4]=="*")continue;
       if(m in known && known[m]!=a[4])amb[m]=1; else known[m]=substr(a[4],1,100)
     }
-  };close(f)
+  };leasesAvailable=(r==0);close(f)
 }
 function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
   cmd="iw dev "d" link 2>/dev/null"
@@ -68,6 +70,31 @@ function access(d,    cmd,s,a,grp,rows,m,sg,rx,tx,secs,n,ok,capped){
   }if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs));else capped=1};ok=(close(cmd)==0)
   return "{\"ifname\":"q(d)",\"phy\":"num(phy[d])",\"ssid\":"str(ssid0[d])",\"channel\":"num(chan[d])",\"mhz\":"num(freq[d])",\"width\":"num(wid[d])",\"bssid\":"str(own[d])",\"stationsOk\":"(ok?"true":"false")",\"limited\":"(capped?"true":"false")",\"clients\":["(ok?rows:"")"]}"
 }
+# Fixed, local read-only commands; UCI values are never used as shell fragments without validation.
+function firstcmd(c,    l,r){r=(c|getline l);if(close(c)!=0 || r!=1)return "";return l}
+function osrelease(    f,l,t){
+ f=sysroot "/etc/openwrt_release";while((getline l<f)>0)if(l~/^DISTRIB_RELEASE=/){sub(/^DISTRIB_RELEASE=/,"",l);gsub(/['"]/, "", l);t=substr(l,1,80);break}close(f);return t
+}
+function network(    d,s,c,a,hw,state,nv4,nv6,v4,v6,port,ports,po,gw,dhcp,v6mode,ramode,section,ignore,leaseSummary,br){
+ d=firstcmd("uci -q get network.lan.device 2>/dev/null")
+ if(!ifok(d))d=firstcmd("uci -q get network.lan.ifname 2>/dev/null")
+ if(!ifok(d))d="br-lan"
+ if(!one(sysroot "/sys/class/net/" d "/ifindex"))return "null"
+ hw=mac(one(sysroot "/sys/class/net/" d "/address"));state=one(sysroot "/sys/class/net/" d "/operstate")
+ br=one(sysroot "/sys/class/net/" d "/bridge/bridge_id")
+ c="ip -4 addr show dev "d" 2>/dev/null";while((c|getline s)>0){fields(s,a);if(a[1]=="inet"&&a[2]~/^[0-9.]+\/[0-9]+$/&&nv4<8)v4=v4 indexed(nv4++,q(a[2]))}if(close(c)!=0)v4=""
+ c="ip -6 addr show dev "d" 2>/dev/null";while((c|getline s)>0){fields(s,a);if(a[1]=="inet6"&&a[2]~/^[[:xdigit:]:.]+\/[0-9]+$/&&nv6<12)v6=v6 indexed(nv6++,q(a[2]))}if(close(c)!=0)v6=""
+ c="ip -4 route show default 2>/dev/null";while((c|getline s)>0){fields(s,a);if(a[1]=="default"&&a[2]=="via"&&a[3]~/^[0-9.]+$/){for(po=4;(po+1) in a;po++)if(a[po]=="dev"&&a[po+1]==d&&gw=="")gw=a[3]}}if(close(c)!=0)gw=""
+ if(br!=""){ports=0;c="ls -1 /sys/class/net/"d"/brif 2>/dev/null";while((c|getline s)>0)if(ifok(s)&&ports<24)ports++;if(close(c)!=0)ports=""}else ports=""
+ section=firstcmd("uci -q get dhcp.lan.interface 2>/dev/null")
+ if(section=="lan"){
+  ignore=firstcmd("uci -q get dhcp.lan.ignore 2>/dev/null")
+  dhcp=ignore=="1"?"disabled":ignore=="0"||ignore==""?"configured":"unknown"
+  v6mode=firstcmd("uci -q get dhcp.lan.dhcpv6 2>/dev/null")
+  ramode=firstcmd("uci -q get dhcp.lan.ra 2>/dev/null")
+ }else dhcp="unknown"
+ return "{\"device\":"q(d)",\"mac\":"str(hw)",\"state\":"str(state)",\"bridge\":"(br!=""?"true":"false")",\"ports\":"num(ports)",\"ipv4\":["v4"],\"ipv6\":["v6"],\"gateway4\":"str(gw)",\"dhcp\":"q(dhcp)",\"dhcp6\":"str(v6mode)",\"ra\":"str(ramode)",\"leases4\":"(dhcp=="configured"&&leasesAvailable?num(leaseCount+0):"null")"}"
+}
 function sys(    up,f,l,a,k,total,idle,mem,avail,model,df,z,t,typ,temp,tempname,thermal,path,r4,i,n,cpuok){
   up=one(sysroot "/proc/uptime");fields(up,a);up=a[1]
   f=sysroot "/proc/stat";if((getline l <f)>0){n=fields(l,a);if(a[1]=="cpu" && n>=5){total=0;for(k=2;k<=n && k<=9;k++) total+=a[k];idle=a[5]+a[6];cpuok=(total>0)}} close(f)
@@ -80,12 +107,12 @@ function sys(    up,f,l,a,k,total,idle,mem,avail,model,df,z,t,typ,temp,tempname,
     if(tempname=="" || typ~/^[cC][pP][uU]|^[sS][oO][cC]/){temp=t/1000;tempname=typ;if(typ~/^[cC][pP][uU]|^[sS][oO][cC]/)break}
   }
   f=sysroot "/proc/net/route";while((getline l<f)>0){fields(l,a);if(a[1]=="Iface")routeok=1; if(a[2]=="00000000"&&a[4]~/[13579bdfBDF]$/)r4=1}close(f)
-  return "{\"model\":"str(model)",\"uptime\":"num(up)",\"cpuTotal\":"(cpuok?sprintf("%.0f",total):"null")",\"cpuIdle\":"(cpuok?sprintf("%.0f",idle):"null")",\"memKiB\":"num(mem)",\"availableKiB\":"num(avail)",\"overlayKiB\":"num(disk)",\"overlayAvailableKiB\":"num(freeDisk)",\"tempC\":"num(temp)",\"sensor\":"str(tempname)",\"ipv4Default\":"(r4?"true":routeok?"false":"null")"}"
+  return "{\"model\":"str(model)",\"hostname\":"str(one(sysroot "/proc/sys/kernel/hostname"))",\"kernel\":"str(one(sysroot "/proc/sys/kernel/osrelease"))",\"firmware\":"str(osrelease())",\"board\":"str(one(sysroot "/tmp/sysinfo/board_name"))",\"uptime\":"num(up)",\"cpuTotal\":"(cpuok?sprintf("%.0f",total):"null")",\"cpuIdle\":"(cpuok?sprintf("%.0f",idle):"null")",\"memKiB\":"num(mem)",\"availableKiB\":"num(avail)",\"overlayKiB\":"num(disk)",\"overlayAvailableKiB\":"num(freeDisk)",\"tempC\":"num(temp)",\"sensor\":"str(tempname)",\"ipv4Default\":"(r4?"true":routeok?"false":"null")"}"
 }
 BEGIN{
  for(i=0;i<32;i++)ctl[sprintf("%c",i)]=sprintf("\\u%04x",i)
- parse_dev();leases_read();s=sys()
+ parse_dev();leases_read();s=sys();net=network()
  for(i=1;i<=devs;i++){d=dev[i];if(role[d]=="managed")ln=ln indexed(nl++,link(d));else if(role[d]=="AP")ap=ap indexed(na++,access(d))}
- printf "{\"version\":1,\"stamp\":%s,\"wirelessOk\":%s,\"system\":%s,\"links\":[%s],\"aps\":[%s]}\n",countnum(epoch),(iwok?"true":"false"),s,ln,ap
+ printf "{\"version\":2,\"stamp\":%s,\"wirelessOk\":%s,\"system\":%s,\"network\":%s,\"links\":[%s],\"aps\":[%s]}\n",countnum(epoch),(iwok?"true":"false"),s,net,ln,ap
  exit
 }

@@ -17,10 +17,10 @@ async def main():
    ctx=await br.new_context(viewport={'width':viewport[0],'height':viewport[1]},color_scheme=mode)
    pg=await ctx.new_page(); errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
    await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.endswith('dashboard.css') else harness,content_type='text/css' if r.request.url.endswith('dashboard.css') else 'text/html'))
-   await pg.goto('http://relay.test/cgi-bin/luci/admin/status/nightfall-relay')
+   await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview')
    await pg.evaluate('(Data)=>{window.data=Data;window.calls=0;window.fail=false}',s)
-   await pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>{if(spec.object!=='nightfall.relay'||spec.method!=='snapshot')throw Error('wrong RPC');return async()=>{window.calls++;if(window.fail)throw Error('RPC denied');return structuredClone(window.data)}}},{resource:n=>'/luci-static/resources/'+n}); document.querySelector('#target').append(v.render());}''',view)
-   await pg.get_by_text('Обновлено',exact=False).wait_for();assert await pg.locator('.nr').get_attribute('data-theme')==mode
+   await pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>{if(spec.object!=='nightfall.relay'||spec.method!=='snapshot')throw Error('wrong RPC');return async()=>{window.calls++;if(window.fail)throw Error('RPC denied');return structuredClone(window.data)}}},{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n}); document.querySelector('#target').append(v.render());}''',view)
+   await pg.get_by_text('Обновлено',exact=False).wait_for();assert await pg.get_by_text('OpenWrt 25.12.7',exact=True).count()==1;assert await pg.get_by_text('192.0.2.2/24',exact=True).count()==1;assert await pg.get_by_text('Отключён в LAN',exact=True).count()==1;assert await pg.get_by_text('Локальные IPv4-аренды',exact=True).count()==0;assert await pg.get_by_role('link',name='Штатный обзор').get_attribute('href')=='/cgi-bin/luci/admin/status/overview?stock=1';assert await pg.locator('.nr').get_attribute('data-theme')==mode
    assert await pg.get_by_text('<b>Lab tablet</b>',exact=True).count()==1
    assert await pg.locator('.nr-row b').count()==0
    assert await pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

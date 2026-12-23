@@ -49,6 +49,34 @@ def fixture():
  put('tmp/sysinfo/model','Cudy RE3000 v1 (test)\n')
  put('sys/class/thermal/thermal_zone0/type','cpu-thermal\n');put('sys/class/thermal/thermal_zone0/temp','45123\n')
  put('proc/net/route','Iface Destination Gateway Flags\nbr-lan 00000000 0101A8C0 0003\n')
+ put('proc/sys/kernel/hostname','re-lab\n');put('proc/sys/kernel/osrelease','6.12.122\n')
+ put('etc/openwrt_release',"DISTRIB_RELEASE='25.12.7'\n");put('tmp/sysinfo/board_name','cudy,re3000-v1\n')
+ put('sys/class/net/br-lan/ifindex','7\n');put('sys/class/net/br-lan/address','02:00:00:02:00:01\n')
+ put('sys/class/net/br-lan/operstate','up\n');put('sys/class/net/br-lan/bridge/bridge_id','8000.020000020001\n')
+ put('bin/uci',"""#!/bin/sh
+case "$*" in
+ '-q get network.lan.device') echo br-lan;;
+ '-q get dhcp.lan.interface') echo lan;;
+ '-q get dhcp.lan.ignore') cat "$CASE/ignore";;
+ '-q get dhcp.lan.dhcpv6'|'-q get dhcp.lan.ra') echo disabled;;
+ *) exit 1;;
+esac
+""",True)
+ put('ignore','1\n')
+ put('bin/ip',"""#!/bin/sh
+case "$*" in
+ '-4 addr show dev br-lan') echo '    inet 192.0.2.2/24 scope global br-lan';;
+ '-6 addr show dev br-lan') echo '    inet6 fd00:123::2/64 scope global';echo '    inet6 fe80::1/64 scope link';;
+ '-4 route show default') echo 'default via 192.0.2.1 dev br-lan proto static';;
+ *) exit 1;;
+esac
+""",True)
+ put('bin/ls',"""#!/bin/sh
+case "$*" in
+ '-1 /sys/class/net/br-lan/brif') printf '%s\n' eth0 phy0-ap0 phy1-sta0;;
+ *) exit 1;;
+esac
+""",True)
  put('bin/i-dev',radio);put('bin/i-link',sta);put('bin/i-ap',row);put('bin/i-peer',f'Station {B} (on phy2-sta9)\n connected time: 123 seconds\n')
  put('bin/iw','''#!/bin/sh
 case "$*" in
@@ -76,6 +104,11 @@ if __name__=='__main__':
   assert ap['ssid']=='Research <Lab> "B"' and c['name']=='lab-tablet' and c['mac']==M and c['signal']==-60 and c['seconds']==732
   assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
   assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
+  assert s['firmware']=='25.12.7' and s['kernel']=='6.12.122' and s['hostname']=='re-lab'
+  n=data['network'];assert n['device']=='br-lan' and n['bridge'] and n['ports']==3 and n['ipv4']==['192.0.2.2/24'] and n['ipv6']==['fd00:123::2/64','fe80::1/64'] and n['gateway4']=='192.0.2.1' and n['dhcp']=='disabled' and n['leases4'] is None
+  put('ignore','0\n');assert run(p)['network']['leases4']==1
+  put('tmp/dhcp.leases','');assert run(p)['network']['leases4']==0
+  (p/'tmp/dhcp.leases').unlink();assert run(p)['network']['leases4'] is None
   put('tmp/dhcp.leases',f'{epoch-1} {M} 192.0.2.7 old-name *\n')
   assert run(p)['aps'][0]['clients'][0]['name'] is None
   put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {M} 192.0.2.8 two *\n')

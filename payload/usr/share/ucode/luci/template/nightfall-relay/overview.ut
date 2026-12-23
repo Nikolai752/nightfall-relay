@@ -1,0 +1,15 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{%
+// The original route retains the native access group. Require Relay read access separately.
+const allowed = ctx.authsession && ('read' in ctx.authacl?.['access-group']?.['luci-app-nightfall-relay']);
+if (!allowed || http.formvalue('stock') == '1') {
+  include('admin_status/index');
+} else {
+  include('header');
+%}
+  <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ _('Standard overview') }}</a></p>
+  <div id="view"><div class="spinning">{{ _('Loading view…') }}</div></div>
+  <script>
+    L.require('ui').then(function(ui) { ui.instantiateView('nightfall-relay/overview'); });
+  </script>
+{% include('footer'); } %}

@@ -31,23 +31,42 @@ function rates(prev,s,l){const p=prev&&primary(prev.links),dt=s.system.uptime-(p
 function cpu(prev,now){if(!prev||!ok(now.uptime)||!ok(prev.uptime)||now.uptime<=prev.uptime||now.uptime-prev.uptime>15)return null;
  if(![now.cpuTotal,now.cpuIdle,prev.cpuTotal,prev.cpuIdle].every(ok))return null;
  const n=now.cpuTotal-prev.cpuTotal,i=now.cpuIdle-prev.cpuIdle;return n>0&&i>=0&&i<=n?(n-i)/n*100:null;}
-function valid(s){return !!(s&&s.version===1&&s.system&&Array.isArray(s.links)&&Array.isArray(s.aps)&&typeof s.wirelessOk==='boolean')}
+function valid(s){return !!(s&&s.version===2&&s.system&&Array.isArray(s.links)&&Array.isArray(s.aps)&&typeof s.wirelessOk==='boolean')}
 function infoRows(links){if(!links.length)return [el('p','nr-note','Интерфейс клиента не обнаружен. Для проводной точки доступа это нормально.')];
  return links.map(l=>{const title=l.status==='up'?l.ssid||'Имя сети скрыто':'Нет активного соединения';
    const kind=l.four===true?'WDS · 4 адреса':l.four===false?'Клиент Wi‑Fi':'Клиент · WDS не подтверждён';
    return el('div','nr-item',[el('div','nr-line',[el('div','nr-h',title),chip(l.status==='up'?'Подключён':l.status==='down'?'Отключён':'Нет данных',l.status==='up'?'ok':'warn')]),
     el('div','nr-min',kind+' · '+band(l.mhz)),
-    el('dl','nr-stats',[cell('Сигнал',unit(l.signal,'дБм')),cell('Канал',unit(l.channel,'')),cell('Ширина',unit(l.width,'МГц')),cell('PHY приём',unit(l.rxPhy,'Мбит/с')),cell('PHY передача',unit(l.txPhy,'Мбит/с')),cell('Подключение',dur(l.seconds))]),
+    el('dl','nr-stats',[cell('Сигнал',signalBars(l.signal)),cell('Канал',unit(l.channel,'')),cell('Ширина',unit(l.width,'МГц')),cell('PHY приём',unit(l.rxPhy,'Мбит/с')),cell('PHY передача',unit(l.txPhy,'Мбит/с')),cell('Подключение',dur(l.seconds))]),
     el('div','nr-meta',l.ifname+(l.bssid?' · '+l.bssid:'')+(ok(l.mhz)?' · '+l.mhz+' МГц':''))]);});}
+function signalColor(n){return !ok(n)?'':n>=-67?'good':n>=-78?'fair':'weak'}
+function signalBars(n){const k=!ok(n)?0:n>=-55?4:n>=-67?3:n>=-78?2:1;
+ return el('span','nr-signal '+signalColor(n),[el('span','nr-bars',Array.from({length:4},(_,i)=>el('i',i<k?'on':''))),el('strong','',unit(n,'дБм'))]);}
 function accessRows(aps){if(!aps.length)return [el('p','nr-note','Локальные точки доступа не обнаружены.')];
- return aps.map(a=>el('div','nr-item nr-radio',[el('strong','',band(a.mhz)),
-  el('div','',[el('strong','',a.ssid||'Без имени'),el('div','nr-min',a.ifname+(ok(a.channel)?' · канал '+a.channel:'')+(ok(a.width)?' / '+a.width+' МГц':''))]),
-  chip(!a.stationsOk?'Нет данных':!ok(a.mhz)?'Нет канала':'Клиенты: '+a.clients.length+(a.limited?'+':''),a.stationsOk&&ok(a.mhz)?'ok':'warn')]));}
+ return aps.map(a=>el('div','nr-item nr-radio',[el('div','nr-line',[el('strong','nr-h',band(a.mhz)),chip(!a.stationsOk?'Нет данных':!ok(a.mhz)?'Неактивна':'Клиенты: '+a.clients.length+(a.limited?'+':''),a.stationsOk&&ok(a.mhz)?'ok':'warn')]),
+  el('strong','',a.ssid||'Без имени'),
+  el('dl','nr-stats',[cell('Канал',unit(a.channel,'')),cell('Ширина',unit(a.width,'МГц')),cell('Частота',unit(a.mhz,'МГц'))]),
+  el('div','nr-meta',a.ifname+(a.bssid?' · '+a.bssid:''))]));}
+function linkTo(path,label,query){const a=el('a','nr-link',label);if(typeof L.url==='function')a.href=L.url(path)+(query||'');else a.href='#';return a}
+function dashLink(path,label,query){const a=linkTo(path,label,query);a.classList.add('nr-control');return a}
+function pct(used,total){return ok(used)&&ok(total)&&total>0&&used>=0&&used<=total?used*100/total:null}
+function meter(label,value,hint,percent){const box=el('section','nr-card nr-metric',[el('p','nr-k',label),el('strong','nr-value',value),el('p','nr-min',hint)]);
+ if(ok(percent)){const bar=el('div','nr-meter',el('i',''));bar.firstChild.style.width=Math.max(0,Math.min(100,percent))+'%';bar.title=unit(percent,'%');box.append(bar);}return box}
+function systemMetrics(b,c){const ram=ok(b.memKiB)&&ok(b.availableKiB)?b.memKiB-b.availableKiB:null, disk=ok(b.overlayKiB)&&ok(b.overlayAvailableKiB)?b.overlayKiB-b.overlayAvailableKiB:null;
+ return [meter('Процессор',unit(c,'%'),'Загрузка между замерами',c),meter('Память',unit(ok(ram)?ram/1024:null,'МиБ'),unit(ok(b.memKiB)?b.memKiB/1024:null,'МиБ')+' всего · доступно '+unit(ok(b.availableKiB)?b.availableKiB/1024:null,'МиБ'),pct(ram,b.memKiB)),meter('Температура',unit(b.tempC,'°C'),b.sensor||'Датчик не определён',null),meter('Хранилище',unit(ok(b.overlayAvailableKiB)?b.overlayAvailableKiB/1024:null,'МиБ')+' своб.',unit(ok(b.overlayKiB)?b.overlayKiB/1024:null,'МиБ')+' overlay всего',pct(disk,b.overlayKiB))];}
+function networkInfo(n,b){
+ if(!n)return [el('p','nr-note','Интерфейс LAN не обнаружен.'),el('p','nr-note','IPv4-маршрут по умолчанию: '+(b.ipv4Default===true?'есть':b.ipv4Default===false?'нет':'неизвестно'))];
+ const addr=(v)=>Array.isArray(v)&&v.length?v.map(x=>el('span','nr-address',x)):'—';
+ const mode=x=>({server:'Сервер',relay:'Relay',hybrid:'Hybrid',disabled:'Отключено'})[x]||'—';
+ const d=n.dhcp==='disabled'?'Отключён в LAN':n.dhcp==='configured'?'Настроен в LAN':'Не подтверждён';
+ return [el('div','nr-line',[el('strong','nr-h',n.device),chip(n.state==='up'?'Активен':n.state==='down'?'Неактивен':'Состояние не определено',n.state==='up'?'ok':'warn')]),
+ el('p','nr-min',n.bridge?'Мост LAN'+(ok(n.ports)?' · портов: '+n.ports:''):'Интерфейс LAN'),el('dl','nr-stats nr-network-stats',[cell('IPv4',addr(n.ipv4)),cell('IPv6',addr(n.ipv6)),cell('Шлюз LAN (IPv4)',n.gateway4||'—'),cell('MAC интерфейса',n.mac||'—'),cell('DHCPv4',d),...(n.dhcp==='configured'?[cell('Локальные IPv4-аренды',unit(n.leases4,''))]:[]),...(n.dhcp6?[cell('DHCPv6',mode(n.dhcp6))]:[]),...(n.ra?[cell('RA',mode(n.ra))]:[])]),el('p','nr-note','IPv4-маршрут по умолчанию: '+(b.ipv4Default===true?'есть':b.ipv4Default===false?'нет':'неизвестно')+'. Интернет не проверялся.'),...(n.dhcp==='disabled'?[el('p','nr-note','DHCP на LAN выключен. Аренды выдаёт другое устройство; смотрите их на основном роутере.')]:[])];
+}
 function clients(aps){const rows=[];for(const a of aps)if(a.stationsOk)for(const c of a.clients){rows.push([c,a]);}
  rows.sort((a,b)=>(a[0].name||a[0].mac).localeCompare(b[0].name||b[0].mac));
  const out=[el('div','nr-row hdr',['Устройство','Сигнал','PHY: ↓ / ↑','Подключено'].map(x=>el('div','',x)))];
  for(const [c,a] of rows){out.push(el('div','nr-row',[el('div','',[el('strong','',c.name||c.mac),el('span',c.name?'nr-meta':'nr-min',c.name?c.mac:band(a.mhz))]),
-   el('div','',[el('strong','',unit(c.signal,'дБм')),c.name?el('span','nr-min',band(a.mhz)):null]),
+   el('div','',[signalBars(c.signal),c.name?el('span','nr-min',band(a.mhz)):null]),
    el('div','',['↓ '+unit(c.rxPhy,'')+' / ↑ '+unit(c.txPhy,''),el('span','nr-min','Мбит/с · вид со стороны RE')]),el('div','',dur(c.seconds))]));}
  if(!rows.length)out.splice(0,1,el('p','nr-note',aps.length&&aps.every(a=>a.stationsOk&&ok(a.mhz))?'К активным точкам никто не подключён.':'Нет подтверждённых подключений.'));
  if(aps.some(a=>!a.stationsOk||a.limited))out.push(el('p','nr-note','Список неполный: часть данных недоступна.'));
@@ -90,30 +109,37 @@ function setup(){
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
  const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
  const retry=el('button','nr-control','Обновить');retry.type='button';
- const mainTitle=el('div','',[el('p','nr-k accent','Nightfall  /  Relay'),el('h2','','Обзор ретранслятора')]);
+ const mainTitle=el('div','',[el('p','nr-k accent','Nightfall  /  Relay · Статус'),el('h2','','Обзор ретранслятора')]);
+ const identityBox=el('div','nr-identity'), metrics=el('div','nr-metrics');
+ const footerLinks=el('div','nr-shortcuts',[dashLink('admin/network/wireless','Беспроводная сеть'),dashLink('admin/network/network','Интерфейсы'),dashLink('admin/system/system','Система'),dashLink('admin/status/logs','Журнал'),dashLink('admin/status/overview','Штатный обзор','?stock=1')]);
  const state=el('p','nr-state','Ожидание данных…');state.setAttribute('role','status');
- const graph=chart(),[lk,lb]=block('Связь с основным роутером',null,'hero'),[gr,gb]=block('График связи'),[rd,rb]=block('Точки доступа'),[sy,sb]=block('Ресурсы'),[cl,cb]=block('Подключённые клиенты',null,'nr-wide');
+ const graph=chart(),[lk,lb]=block('Связь с основным роутером',null,'hero'),[gr,gb]=block('График связи'),[rd,rb]=block('Точки доступа',null,'nr-wide'),[nt,nb]=block('Локальная сеть',null,'nr-wide'),[cl,cb]=block('Подключённые клиенты',null,'nr-wide');
+ const count=el('span','nr-chip','—');cl.querySelector('.nr-head').append(count);rb.className='nr-radio-grid';
  gb.append(graph.body);const foot=el('span','','Опрос только на открытой странице.');
- root.append(el('div','nr-top',[mainTitle,el('div','nr-line',[mode,retry])]),state,el('div','nr-layout',[lk,gr,rd,sy,cl]),
- el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α1')]));
+ root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,retry])]),state,identityBox,metrics,el('div','nr-layout',[lk,gr,rd,cl,nt]),
+ el('div','nr-card nr-links',[el('div','nr-head',el('h3','','Управление и диагностика')),footerLinks,el('p','nr-note','Открываются штатные страницы LuCI. Эта панель не меняет настройки.')]),
+ el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α2')]));
  let prev=null,dead=false,busy=false,timer=null,gap=false;
- function dispose(){dead=true;clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',dispose);match.removeEventListener('change',theme)}
+ function dispose(){dead=true;clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',dispose);match.removeEventListener('change',theme);document.body.classList.remove('nr-overview-active')}
  function visibility(){clearTimeout(timer);gap=true;prev=null;if(!document.hidden)refresh()}
  const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});window.addEventListener('pagehide',dispose);document.addEventListener('visibilitychange',visibility);
- function clear(){[lb,rb,sb,cb].forEach(n=>n.replaceChildren(el('p','nr-note','Нет актуальных данных.')));}
+ function clear(){[lb,rb,nb,cb,metrics,identityBox].forEach(n=>n.replaceChildren(el('p','nr-note','Нет актуальных данных.')));count.textContent='—';}
  async function refresh(){if(dead||busy||document.hidden||!root.isConnected)return;clearTimeout(timer);busy=true;retry.disabled=true;
  try{const s=await sample();if(!valid(s))throw Error('format');if(dead||document.hidden)return;
   state.hidden=s.wirelessOk;state.textContent='Нет данных от iw. Радиосети не показаны; системные показатели доступны.';
   lb.replaceChildren(...infoRows(s.links));rb.replaceChildren(...accessRows(s.aps));cb.replaceChildren(...clients(s.aps));
   const b=s.system,pr=prev&&prev.system,c=cpu(pr,b),l=primary(s.links),r=rates(prev,s,l);
-  sb.replaceChildren(el('div','nr-h',b.model||'OpenWrt'),el('dl','nr-stats',[
-   cell('Процессор',unit(c,'%')),cell('RAM доступно',unit(ok(b.availableKiB)?b.availableKiB/1024:null,'МиБ')),
-   cell('Overlay свободно',unit(ok(b.overlayAvailableKiB)?b.overlayAvailableKiB/1024:null,'МиБ')),cell('Температура',unit(b.tempC,'°C')),cell('Время работы',dur(b.uptime)),
-   cell('IPv4-маршрут',b.ipv4Default===true?'Есть':b.ipv4Default===false?'Нет':'—')]),el('p','nr-note',b.sensor?'Датчик: '+b.sensor+' · Маршрут не проверяет интернет.':'Маршрут по умолчанию не проверяет доступ в интернет.'));
+  identityBox.replaceChildren(el('div','',[el('p','nr-k','Устройство'),el('h2','',b.model||'OpenWrt'),el('p','nr-min',[b.hostname,b.board].filter(Boolean).join(' · ')||'—')]),
+   el('div','nr-identity-status',[chip(l&&l.status==='up'?(l.four===true?'WDS подключён':'Wi‑Fi uplink подключён'):l&&l.status==='down'?'Uplink отключён':'Uplink не подтверждён',l&&l.status==='up'?'ok':'warn'),el('p','nr-min','В работе '+dur(b.uptime))]),
+   el('dl','nr-stats',[cell('Прошивка',b.firmware?'OpenWrt '+b.firmware:'—'),cell('Ядро',b.kernel||'—')]));
+  metrics.replaceChildren(...systemMetrics(b,c));
+  nb.replaceChildren(...networkInfo(s.network,b));
+  const distinct=new Set(s.aps.filter(a=>a.stationsOk).flatMap(a=>a.clients.map(c=>c.mac))).size;
+  count.textContent='Устройств: '+(s.wirelessOk&&s.aps.every(a=>a.stationsOk&&!a.limited)?'':'≥ ')+distinct+(s.aps.some(a=>!a.stationsOk||a.limited)?' · неполные данные':'');
   const wall=Date.now();graph.add({wall,id:identity(l),signal:identity(l)&&ok(l.signal)?l.signal:null,rx:r.rx,tx:r.tx,gap});prev=s;gap=false;
   foot.textContent='Обновлено '+clock.format(wall)+' · интервал 5 с';
  }catch(_){if(dead||document.hidden)return;clear();state.hidden=false;state.textContent='Снимок недоступен. Проверьте вход в LuCI и права чтения.';prev=null;gap=true;graph.add({wall:Date.now(),id:null,signal:null,rx:null,tx:null,gap:true});foot.textContent='Нет свежего снимка.'}
  finally{busy=false;retry.disabled=false;if(!dead&&!document.hidden)timer=setTimeout(refresh,ms)}}
- retry.onclick=refresh;requestAnimationFrame(()=>{if(!root.isConnected){dispose();return;}observer.observe(document.body,{childList:true,subtree:true});refresh()});return root;
+ retry.onclick=refresh;requestAnimationFrame(()=>{if(!root.isConnected){dispose();return;}document.body.classList.add('nr-overview-active');observer.observe(document.body,{childList:true,subtree:true});refresh()});return root;
 }
 return view.extend({handleSaveApply:null,handleSave:null,handleReset:null,render:setup});

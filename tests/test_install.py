@@ -12,11 +12,34 @@ with tempfile.TemporaryDirectory() as d:
  (root/'etc/openwrt_release').touch();(root/'usr/share/ucode/luci/dispatcher.uc').touch()
  for k in ['etc/config/wireless','etc/config/network','etc/config/dhcp','etc/config/luci','usr/libexec/rpcd/other']:
   (root/k).write_text('unrelated fixture')
+ stock=root/'usr/share/luci/menu.d/luci-mod-status.json';stock.parent.mkdir(parents=True)
+ native={'admin/status/overview':{'title':'Overview','order':1,'action':{'type':'template','path':'admin_status/index'},'depends':{'acl':['luci-mod-status-index']}}}
+ stock.write_text(json.dumps(native))
+ tmpl=root/'usr/share/ucode/luci/template/admin_status/index.ut';tmpl.parent.mkdir(parents=True);tmpl.write_text('Native Overview template')
+ bin=d/'bin';bin.mkdir();jf=bin/'jsonfilter'
+ jf.write_text(r"""#!/usr/bin/env python3
+import json,re,sys
+data=json.load(open(sys.argv[sys.argv.index('-i')+1]))
+for i,a in enumerate(sys.argv):
+ if a!='-e': continue
+ m=re.match(r'@\["([^"]+)"\](.*)',sys.argv[i+1])
+ if not m: continue
+ v=data.get(m[1])
+ for k in m[2].removesuffix('[*]').strip('.').split('.'):
+  if k: v=v.get(k) if isinstance(v,dict) else None
+ if v is None:continue
+ if isinstance(v,list):print(*v,sep='\n')
+ elif isinstance(v,dict):print(json.dumps(v))
+ else: print(v)
+""")
+ jf.chmod(0o755)
  def run(what,success=True):
-  p=subprocess.run(['sh','./install.sh',what],cwd=pp,env={**os.environ,'RELAY_TEST_ROOT':str(root)},capture_output=True)
+  p=subprocess.run(['sh','./install.sh',what],cwd=pp,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},capture_output=True)
   assert (p.returncode==0)==success,(what,p.returncode,p.stdout,p.stderr)
  def snap():return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
  before=snap();run('check');assert before==snap()
+ other=stock.parent/'other.json';other.write_text(json.dumps(native));run('install',False);other.unlink();assert before==snap()
+ native['admin/status/overview']['action']['path']='other/overview';stock.write_text(json.dumps(native));run('check',False);stock.write_bytes(before[str(stock.relative_to(root))])
  run('install');installed=snap(); assert all(installed[k]==v for k,v in before.items());assert (root/'usr/libexec/rpcd/nightfall.relay').stat().st_mode & 0o111
  run('install');assert installed==snap()
  rpc=root/'usr/libexec/rpcd/nightfall.relay'
@@ -24,6 +47,12 @@ with tempfile.TemporaryDirectory() as d:
  assert subprocess.run([str(rpc),'call','configure']).returncode!=0
  acl=json.loads((root/'usr/share/rpcd/acl.d/luci-app-nightfall-relay.json').read_text()); assert acl['luci-app-nightfall-relay']=={'description':'Read local repeater link, station and system measurements','read':{'ubus':{'nightfall.relay':['snapshot']}}}
  menu=json.loads((root/'usr/share/luci/menu.d/luci-app-nightfall-relay.json').read_text());assert menu['admin/status/nightfall-relay']['depends']['acl']==['luci-app-nightfall-relay']
+ overlay=root/'usr/share/luci/menu.d/zz-nightfall-relay-overview.json';override=json.loads(overlay.read_text())
+ assert override['admin/status/overview']['action']['path']=='nightfall-relay/overview'
+ assert override['admin/status/overview']['depends']['acl']==native['admin/status/overview']['depends']['acl']
+ assert override['admin/status/overview-stock']['action']['path']=='admin_status/index'
+ run('restore-overview');assert not overlay.exists();assert stock.read_bytes()==before[str(stock.relative_to(root))]
+ run('install');assert installed==snap()
  m=root/'usr/share/nightfall-relay/.tar-managed';m.unlink();run('remove',False);assert rpc.exists();m.write_text('nightfall-relay-tar-v1\n')
  rpc.write_bytes(b'changed manually');run('remove',False);rpc.write_bytes(installed[str(rpc.relative_to(root))])
  run('remove');assert before==snap()

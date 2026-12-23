@@ -1,7 +1,7 @@
 # Feed recipe for SDK-based official APK build. No kernel module, architecture-dependent binary or host code.
 include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-nightfall-relay
-PKG_VERSION:=0.1.0_alpha1
+PKG_VERSION:=0.1.0_alpha2
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 include $(INCLUDE_DIR)/package.mk
@@ -26,6 +26,7 @@ endef
 define Package/luci-app-nightfall-relay/install
 	$(INSTALL_DIR) $(1)
 	$(CP) ./payload/* $(1)/
+	$(RM) $(1)/usr/share/luci/menu.d/zz-nightfall-relay-overview.json
 endef
 define Package/luci-app-nightfall-relay/preinst
 #!/bin/sh
