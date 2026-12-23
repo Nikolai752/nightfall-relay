@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # No caller-controlled arguments or environment. Session authorization belongs to rpcd.
 case "$#:$1:$2" in
-  1:list:) printf '%s\n' '{"snapshot":{}}';;
+  1:list:) printf '%s\n' '{"snapshot":{},"history":{},"clientHistory":{"ifname":"String","mac":"String"}}';;
   2:call:snapshot)
     export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
     exec awk -v epoch="$(date +%s)" -f /usr/share/nightfall-relay/snapshot.awk /dev/null;;
+  2:call:history) exec /usr/libexec/nightfall-relay-history read;;
+  2:call:clientHistory) exec /usr/libexec/nightfall-relay-history client;;
   *) exit 1;;
 esac

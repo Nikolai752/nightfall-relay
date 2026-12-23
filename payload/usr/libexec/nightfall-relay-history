@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0. RPC caller arguments are data, never executable.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+D=/tmp/nightfall-relay-history; F="$D/samples.tsv"; A=/usr/share/nightfall-relay/history.awk
+MODE=${1:-read}; IFACE=;MAC=
+case "$MODE:$#" in
+ read:1);;
+ client:1)
+  input=$(head -c 1025)
+  [ "${#input}" -le 1024 ] || exit 2
+  IFACE=$(jsonfilter -s "$input" -e '@.ifname' 2>/dev/null) || exit 2
+  MAC=$(jsonfilter -s "$input" -e '@.mac' 2>/dev/null | tr '[:upper:]' '[:lower:]')
+  case "$IFACE" in ''|*[!a-zA-Z0-9_.-]*|[.-]*) exit 2;; esac
+  [ "${#IFACE}" -le 15 ] || exit 2
+  case "$MAC" in [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;; *) exit 2;; esac;;
+ *) exit 2;;
+esac
+read -r up rest </proc/uptime || exit 1
+mono=${up%%.*}; epoch=$(date +%s) || exit 1
+old=;bad=0
+if [ -e "$D" ] || [ -L "$D" ]; then
+ if [ ! -d "$D" ] || [ -L "$D" ] || ! (ls -ldn "$D" 2>/dev/null | awk '$1=="drwx------" && $3==0{ok=1} END{exit !ok}') || [ -L "$F" ]; then bad=1
+ elif [ -f "$F" ];then bytes=$(wc -c <"$F") || bytes=9999999; if [ "$bytes" -le 786432 ];then old=$F;else bad=1;fi
+ elif [ -e "$F" ];then bad=1
+ fi
+fi
+exec awk -v mode="$MODE" -v mono="$mono" -v epoch="$epoch" -v old="$old" -v oldbad="$bad" -v clientIf="$IFACE" -v clientMac="$MAC" -f "$A" /dev/null
