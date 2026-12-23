@@ -1,0 +1,35 @@
+# Feed recipe for SDK-based official APK build. No kernel module, architecture-dependent binary or host code.
+include $(TOPDIR)/rules.mk
+PKG_NAME:=luci-app-nightfall-relay
+PKG_VERSION:=0.1.0_alpha1
+PKG_RELEASE:=1
+PKG_LICENSE:=Apache-2.0
+include $(INCLUDE_DIR)/package.mk
+
+define Package/luci-app-nightfall-relay
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=Nightfall Relay - local repeater dashboard
+  DEPENDS:=+luci-base
+  PKGARCH:=all
+endef
+define Package/luci-app-nightfall-relay/description
+  Read-only Wi-Fi/WDS telemetry in LuCI. Needs the existing iw program for wireless data.
+endef
+define Build/Prepare
+	true
+endef
+define Build/Compile
+	true
+endef
+define Package/luci-app-nightfall-relay/install
+	$(INSTALL_DIR) $(1)
+	$(CP) ./payload/* $(1)/
+endef
+define Package/luci-app-nightfall-relay/preinst
+#!/bin/sh
+[ ! -e "$${IPKG_INSTROOT}/usr/share/nightfall-relay/.tar-managed" ] || { echo 'Remove the TAR edition before using APK.' >&2; exit 1; }
+exit 0
+endef
+$(eval $(call BuildPackage,luci-app-nightfall-relay))

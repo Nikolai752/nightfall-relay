@@ -1,0 +1,5 @@
+Nightfall Relay · 0.1.0-alpha1
+Design derived from Nikolai752/nightfall-openwrt, Apache-2.0:
+https://github.com/Nikolai752/nightfall-openwrt/tree/c970896330ef186625d090d1dc4591bb0ebc275b
+Modified: scoped Fluent palette, card rhythm, accent gutter, chart grid/area/line.
+Upstream NOTICE is included alongside this file as NOTICE.upstream. No DNS Observer, musl binary, Microsoft asset, router secret or sample telemetry is distributed in the runtime package. Windows, OpenWrt and Cudy are trademarks of their respective owners; no endorsement is implied.

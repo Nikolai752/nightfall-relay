@@ -1,0 +1,27 @@
+Nightfall for OpenWrt
+https://github.com/Nikolai752/nightfall-openwrt
+
+Nightfall's LuCI theme, Resource Monitor and DNS Observer are distributed
+under the Apache License, Version 2.0. See LICENSE. Existing component and
+third-party notices remain applicable.
+
+The Nightfall theme adapts the LuCI Bootstrap theme. Nightfall changes
+include styles, layout, navigation, login and resource monitoring.
+Attributions preserved in the theme Makefile, header.ut, sysauth.ut and
+cascade.css include the following.
+
+Copyright (C) 2008-2014 The LuCI Team
+Copyright 2008 Steven Barth
+Copyright 2012 David Menting
+Copyright 2008-2022 Jo-Philipp Wich
+Copyright 2012 Nut & Bolt
+Based on Bootstrap v1.4.0, Copyright 2011 Twitter, Inc.
+
+The static AArch64 DNS Observer included in Nightfall root archives links
+musl libc. The corresponding upstream copyright and license statements
+are provided in LICENSES/musl-COPYRIGHT in the source tree and alongside
+this file as musl-COPYRIGHT in the root archive.
+Source: https://musl.libc.org/releases/musl-1.2.5.tar.gz
+
+References to external projects, services and trademarks do not imply
+endorsement. This notice does not change the license terms of components.

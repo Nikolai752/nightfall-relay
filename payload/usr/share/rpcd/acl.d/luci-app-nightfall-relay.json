@@ -1,0 +1,12 @@
+{
+  "luci-app-nightfall-relay": {
+    "description": "Read local repeater link, station and system measurements",
+    "read": {
+      "ubus": {
+        "nightfall.relay": [
+          "snapshot"
+        ]
+      }
+    }
+  }
+}

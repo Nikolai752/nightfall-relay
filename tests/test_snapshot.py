@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Replay sanitized iw text through the exact OpenWrt awk program. No hardware/network."""
+import os, json, subprocess, tempfile, pathlib, shlex
+R=pathlib.Path(__file__).resolve().parents[1]
+A=R/'payload/usr/share/nightfall-relay/snapshot.awk'
+M='02:00:00:00:01:07'; B='02:00:00:00:10:02'; epoch=1800000021
+radio=f'''phy#2
+ Interface phy2-sta9
+  addr 02:00:00:00:00:33
+  ssid Lab Backhaul
+  type managed
+  channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+  4addr: on
+ Interface test-ap
+  ssid Research <Lab> "B"
+  type AP
+  channel 1 (2412 MHz), width: 20 MHz
+ Interface dormant-ap
+  type AP
+phy#7
+ Interface wds#weird;touch
+  type managed
+ Interface monitor0
+  type monitor
+'''
+sta=f'''Connected to {B} (on phy2-sta9)
+ SSID: Lab Backhaul
+ freq: 5180.0
+ signal: -67 dBm
+ RX: 3257843399 bytes (900 packets)
+ TX: 4287925561 bytes (1000 packets)
+ rx bitrate: 577.6 MBit/s 80MHz
+ tx bitrate: 432.3 MBit/s 80MHz
+'''
+row=f'''Station {M} (on test-ap)
+ signal: -60 [-62, -69] dBm
+ rx bitrate: 72.2 MBit/s short GI
+ tx bitrate: 65.0 MBit/s
+ last ack signal:-42 dBm
+ connected time: 732 seconds
+'''
+def fixture():
+ t=tempfile.TemporaryDirectory(); p=pathlib.Path(t.name)
+ def put(name,data,exe=False):
+  f=p/name;f.parent.mkdir(exist_ok=True,parents=True);f.write_text(data)
+  if exe:f.chmod(0o755)
+ put('proc/uptime','12345.22 23444.2\n');put('proc/stat','cpu 120 2 4 2000 5 1 11 0 42 17\n')
+ put('proc/meminfo','MemTotal: 239512 kB\nMemAvailable: 131468 kB\n')
+ put('tmp/sysinfo/model','Cudy RE3000 v1 (test)\n')
+ put('sys/class/thermal/thermal_zone0/type','cpu-thermal\n');put('sys/class/thermal/thermal_zone0/temp','45123\n')
+ put('proc/net/route','Iface Destination Gateway Flags\nbr-lan 00000000 0101A8C0 0003\n')
+ put('bin/i-dev',radio);put('bin/i-link',sta);put('bin/i-ap',row);put('bin/i-peer',f'Station {B} (on phy2-sta9)\n connected time: 123 seconds\n')
+ put('bin/iw','''#!/bin/sh
+case "$*" in
+ dev) cat "$CASE/bin/i-dev";;
+ 'dev phy2-sta9 link') cat "$CASE/bin/i-link";;
+ 'dev phy2-sta9 station get '*) cat "$CASE/bin/i-peer";;
+ 'dev test-ap station dump') cat "$CASE/bin/i-ap";;
+ *) exit 1;;
+esac
+''',True)
+ put('bin/df','#!/bin/sh\nprintf "%s\\n" "Filesystem 1K-blocks Used Available Use% Mounted on" "/dev/mtdblock8 6000 700 5300 12% /overlay"\n',True)
+ put('tmp/dhcp.leases',f'{epoch+60} {M} 192.0.2.7 lab-tablet *\n')
+ return t,p,put
+def run(p):
+ env=dict(os.environ,PATH=str(p/'bin')+':'+os.environ['PATH'],CASE=str(p),LC_ALL='C')
+ args=shlex.split(os.environ.get('TEST_AWK','awk'))+['-v','sysroot='+str(p),'-v','epoch='+str(epoch),'-f',str(A),'/dev/null']
+ return json.loads(subprocess.check_output(args,env=env))
+if __name__=='__main__':
+ t,p,put=fixture()
+ with t:
+  data=run(p);s=data['system'];link=data['links'][0];ap,absent=data['aps'];c=ap['clients'][0]
+  assert data['wirelessOk'] and len(data['links'])==1 and len(data['aps'])==2
+  assert link['four'] and link['status']=='up' and link['bssid']==B and link['mhz']==5180 and link['width']==80 and link['seconds']==123
+  assert link['rxBytes']==3257843399 and link['txBytes']==4287925561 and link['rxPhy']==577.6
+  assert ap['ssid']=='Research <Lab> "B"' and c['name']=='lab-tablet' and c['mac']==M and c['signal']==-60 and c['seconds']==732
+  assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
+  assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
+  put('tmp/dhcp.leases',f'{epoch-1} {M} 192.0.2.7 old-name *\n')
+  assert run(p)['aps'][0]['clients'][0]['name'] is None
+  put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {M} 192.0.2.8 two *\n')
+  assert run(p)['aps'][0]['clients'][0]['name'] is None
+  put('bin/i-link','Not connected.\n')
+  l=run(p)['links'][0]; assert l['status']=='down' and l['signal'] is None and l['seconds'] is None
+  put('bin/i-dev',radio.replace('4addr: on','4addr: off'));assert run(p)['links'][0]['four']==False
+  put('bin/i-dev',radio.replace('4addr: on',''));assert run(p)['links'][0]['four'] is None
+  put('bin/i-ap','');assert run(p)['aps'][0]['stationsOk'] and run(p)['aps'][0]['clients']==[]
+  put('bin/i-ap',row*135);ap=run(p)['aps'][0];assert ap['limited'] and len(ap['clients'])==128
+  put('bin/i-dev','');assert run(p)['links']==[] and run(p)['wirelessOk']
+  put('bin/iw','#!/bin/sh\nexit 127\n',True);assert run(p)['wirelessOk']==False and run(p)['system']['uptime']>0
+  print('PASS: local AP vs WDS, PHY directions, signed signal, link counters >2^31, named and conflicting/expired leases, partial/offline/missing iw, bounds and system metrics')

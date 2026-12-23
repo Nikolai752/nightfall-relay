@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# No caller-controlled arguments or environment. Session authorization belongs to rpcd.
+case "$#:$1:$2" in
+  1:list:) printf '%s\n' '{"snapshot":{}}';;
+  2:call:snapshot)
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+    exec awk -v epoch="$(date +%s)" -f /usr/share/nightfall-relay/snapshot.awk /dev/null;;
+  *) exit 1;;
+esac

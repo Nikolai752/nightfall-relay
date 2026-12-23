@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."; v=$(cat VERSION); base="nightfall-relay-$v"
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
+cp install.sh README.md "$out/$base/"
+(cd "$out/$base/payload"; find . -type f | LC_ALL=C sort | xargs sha256sum > ../SHA256SUMS)
+chmod 755 "$out/$base/payload/usr/libexec/rpcd/nightfall.relay"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$out" -cf - "$base" | gzip -n -9 > "dist/$base.tar.gz"
+(cd dist; sha256sum "$base.tar.gz" > "$base.tar.gz.sha256")
+printf 'Archive: ';wc -c < "dist/$base.tar.gz"
+printf 'Installed file bytes: '; wc -c $(find payload -type f | LC_ALL=C sort) | tail -1
