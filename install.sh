@@ -3,8 +3,8 @@
 # Explicit allowlist. No network settings, radios, peer services or files belonging to other themes are removed.
 set -eu
 ACTION=${1:-check}
-[ "$#" -le 1 ] || { echo 'Usage: sh install.sh [check|install|upgrade|register-theme|restore-overview|remove]'; exit 2; }
-case "$ACTION" in check|install|upgrade|register-theme|restore-overview|remove) ;; *) echo 'Unknown action' >&2; exit 2;; esac
+[ "$#" -le 1 ] || { echo 'Usage: sh install.sh [check|check-upgrade|install|upgrade|register-theme|restore-overview|remove]'; exit 2; }
+case "$ACTION" in check|check-upgrade|install|upgrade|register-theme|restore-overview|remove) ;; *) echo 'Unknown action' >&2; exit 2;; esac
 BASE=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 ROOT=${RELAY_TEST_ROOT:-}
 fail(){ printf 'Остановка: %s\n' "$*" >&2; exit 1; }
@@ -19,7 +19,7 @@ fi
 # itself cannot run without flock. Never authorize a caller-supplied path.
 UPDATE_DIR="$ROOT/tmp/nightfall-relay-update"
 UPDATE_LOCK="$UPDATE_DIR/lock"
-if [ "$ACTION" != check ]; then
+if [ "$ACTION" != check ] && [ "$ACTION" != check-upgrade ]; then
  if command -v flock >/dev/null 2>&1; then
   [ ! -L "$UPDATE_DIR" ] || fail 'Небезопасный путь блокировки обновления.'
   if [ ! -e "$UPDATE_DIR" ]; then
@@ -236,7 +236,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -274,11 +274,11 @@ matches_manifest(){
   fi
  done
 }
-if [ "$ACTION" = upgrade ];then
+if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-5]) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-6]) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -296,13 +296,13 @@ for f in $FILES; do
    [ -f "$MANAGED" ] && [ -f "$ROOT/$f" ] || fail "Файл уже занят: /$f"
    h=$(hash "$ROOT/$f")
    if [ "$h" != "$(hash "$BASE/payload/$f")" ]; then
-    [ "$ACTION" = upgrade ] && [ "$h" = "$(awk -v d="$f" '$2==d {print $1;exit}' "$OLDLIST")" ] || fail "Файл уже занят или изменён: /$f"
+    { [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ]; } && [ "$h" = "$(awk -v d="$f" '$2==d {print $1;exit}' "$OLDLIST")" ] || fail "Файл уже занят или изменён: /$f"
    fi
  fi
 done
 # The native overview itself is never overwritten. The late menu extension is supported only
 # against the stock entry and stock template we verified; refuse competing overview replacements.
-if [ "$ACTION" = check ] || [ "$ACTION" = install ] || [ "$ACTION" = upgrade ]; then
+if [ "$ACTION" = check ] || [ "$ACTION" = check-upgrade ] || [ "$ACTION" = install ] || [ "$ACTION" = upgrade ]; then
  command -v jsonfilter >/dev/null 2>&1 || fail 'Требуется штатный jsonfilter.'
  STOCK="$ROOT/usr/share/luci/menu.d/luci-mod-status.json"
  [ -f "$ROOT/usr/share/ucode/luci/template/admin_status/index.ut" ] && [ -f "$STOCK" ] || fail 'Штатный обзор не найден.'
@@ -361,9 +361,14 @@ else
   if ! avail=$(df -k /overlay | awk '$NF=="/overlay" {print $(NF-2);found=1} END{if(!found) exit 1}'); then fail 'Не удалось определить свободное место /overlay.'; fi
   [ "$avail" -ge 512 ] || fail 'Оставьте не менее 512 КиБ свободного /overlay.'
  fi
- if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
+ if [ "$ACTION" = check ] || [ "$ACTION" = check-upgrade ];then
+  if [ "$ACTION" = check-upgrade ];then
+   printf 'OK: переход %s → %s, точный манифест %s, LuCI и запас места проверены. Изменений нет.\n' "$OLD" "$(cat "$BASE/payload/usr/share/nightfall-relay/VERSION")" "${OLDLIST##*/}"
+  else echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.';fi
+  exit 0
+ fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-5]) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-6]) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -417,7 +422,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

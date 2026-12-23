@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."; v=$(cat VERSION); base="nightfall-relay-$v"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
-cp install.sh README.md LICENSE NOTICE.upstream CHANGELOG.md "$out/$base/"
+cp install.sh README.md LICENSE NOTICE.upstream CHANGELOG.md TESTING.md "$out/$base/"
 mkdir -p "$out/$base/docs";cp docs/UPDATES.md docs/COMMANDS.md "$out/$base/docs/"
 # Optional, explicitly committed owner public key only; no secrets or untracked key material.
 if [ -e release-key.pub ] || [ -L release-key.pub ];then

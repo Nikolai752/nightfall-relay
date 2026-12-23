@@ -165,9 +165,10 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
   subprocess.run(['sh','install.sh','install'],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
   prior_state=snap()
+  run('check-upgrade');assert prior_state==snap()
   # A non-owned modified previous file must block upgrade with no changes.
   csspath=root/'www/luci-static/nightfall-relay/dashboard.css';original=csspath.read_bytes()
-  csspath.write_bytes(original+b'/* local edit */');edited=snap();run('upgrade',False);assert edited==snap();csspath.write_bytes(original)
+  csspath.write_bytes(original+b'/* local edit */');edited=snap();run('check-upgrade',False);run('upgrade',False);assert edited==snap();csspath.write_bytes(original)
   # Fail exactly once after several files are already replaced. The trap must restore bytes.
   fake=bin/'mv';failmark=d/'failed-once';fake.write_text('#!/bin/sh\ncase "$2" in */www/luci-static/nightfall-relay/dashboard.css) if [ ! -e "'+str(failmark)+'" ]; then touch "'+str(failmark)+'";exit 1;fi;;esac\nexec /bin/mv "$@"\n');fake.chmod(0o755)
   run('upgrade',False);assert failmark.exists();assert snap()==prior_state
@@ -225,19 +226,22 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # The two known user fork artifacts and verified signed-updater alpha6.
- for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14','')]:
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned')]:
   oldbase='nightfall-relay-'+prior
   oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
-  if prior in ('0.1.0-alpha6','0.1.0-alpha14'):
-   oldsrc=d/(prior+'-source');oldsrc.mkdir()
-   ref='abf58884ad23ddb35b932a1406bd7b2a045099cf' if prior.endswith('alpha6') else 'b890f0bc54dea8e0724aa90975b6fe166b97b7a7'
+  if prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15'):
+   oldsrc=d/(prior+variant+'-source');oldsrc.mkdir()
+   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af'}[prior]
+   if prior=='0.1.0-alpha15' and variant=='-unsigned':ref='911ce937c7fa705bce4b32ed999c5ed4c4fd5030'
    blob=subprocess.check_output(['git','archive',ref],cwd=R)
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
    subprocess.run(['sh','scripts/build.sh'],cwd=oldsrc,check=True,capture_output=True)
    oldtar=oldsrc/'dist'/(oldbase+'.tar.gz')
-  with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
-  olddir=d/oldbase
-  expected={ln.split()[1]:ln.split()[0] for ln in (R/'upgrade'/f'{prior}{variant}.sha256').read_text().splitlines()}
+  if prior=='0.1.0-alpha15':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()==('6d0d6ce59f31ba2cdbceb3dd4f4832fa058bc4d557399220bab8d23ce0c1dccc' if variant=='-unsigned' else '5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727')
+  fixture_dir=d/('old-'+prior+variant);fixture_dir.mkdir()
+  with tarfile.open(oldtar) as old:old.extractall(fixture_dir,filter='data')
+  olddir=fixture_dir/oldbase
+  expected={ln.split()[1]:ln.split()[0] for ln in (R/'upgrade'/f'{prior}{variant if variant!="-unsigned" else ""}.sha256').read_text().splitlines()}
   assert expected=={str(f.relative_to(olddir/'payload')):hashlib.sha256(f.read_bytes()).hexdigest() for f in (olddir/'payload').rglob('*') if f.is_file()}
   subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,capture_output=True,check=True)
   hist=history_dir/'samples.tsv';hist.write_text('preserve history')
@@ -245,6 +249,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   hasled=prior!='0.1.0-alpha6'
   service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled,led_async_stop=hasled)
   saved=snap()
+  calls=len(service_state()['calls']);run('check-upgrade');assert saved==snap() and len(service_state()['calls'])==calls
   if hasled:
    fail_once('leds:stop');run('upgrade',False);assert saved==snap() and service_state()['led_running']
   fail_once('rpcd:restart');run('upgrade',False);assert saved==snap()

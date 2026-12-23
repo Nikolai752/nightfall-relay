@@ -3,13 +3,14 @@
 publication or production credentials. Relocate hardcoded FHS paths in a test-only
 copy; mock GitHub transfer, free space and procd transport, not signature comparison,
 manifest validation, SHA, extraction, ubus executable JSON, or the real TAR installer."""
-import hashlib, json, os, pathlib, shutil, subprocess as sp, sys, tempfile, time
+import hashlib, io, json, os, pathlib, shutil, subprocess as sp, sys, tarfile, tempfile, time
 from shlex import quote
 R=pathlib.Path(__file__).resolve().parents[1]
 F=pathlib.Path(sys.argv[1]).resolve(); L=F/'lib/ld-musl-x86_64.so.1'
 libs=str(F/'lib')+':'+str(F/'usr/lib')
 assert L.is_file() and (F/'usr/lib/ucode/fs.so').is_file(), 'usage: test_update_backend.py PATH_TO_OPENWRT_X86_ROOTFS'
-v0='0.1.0-alpha15';v1='0.1.0-alpha16'
+previous='--previous' in sys.argv
+v0='0.1.0-alpha15' if previous else '0.1.0-alpha16';v1='0.1.0-alpha16' if previous else '0.1.0-alpha17'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -27,7 +28,15 @@ with tempfile.TemporaryDirectory() as td:
  for file in ['etc/openwrt_release','usr/share/ucode/luci/dispatcher.uc','usr/share/ucode/luci/template/admin_status/index.ut','usr/share/luci/menu.d/luci-mod-status.json']:
   shutil.copyfile(F/file,root/file)
  rootenv={**env, 'RELAY_TEST_ROOT':str(root)}
- oldpkg=R/'dist'/f'nightfall-relay-{v0}.tar.gz';run('tar','-xzf',oldpkg,'-C',t);p=t/f'nightfall-relay-{v0}'
+ if previous:
+  source=t/'previous';source.mkdir()
+  blob=run('git','archive','88622334fbe6f32b07056a667f36298baaa416af',cwd=R).stdout
+  with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
+  run('sh','scripts/build.sh',cwd=source)
+  oldpkg=source/'dist'/f'nightfall-relay-{v0}.tar.gz'
+  assert fh(oldpkg)=='5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727'
+ else:oldpkg=R/'dist'/f'nightfall-relay-{v0}.tar.gz'
+ run('tar','-xzf',oldpkg,'-C',t);p=t/f'nightfall-relay-{v0}'
  run('sh',p/'install.sh','install',env=rootenv)
  for k in ['network','dhcp','wireless']:(root/'etc/config'/k).write_text('must stay unchanged\n')
  # The new write method accepts only one exact object, canonical string
@@ -41,9 +50,12 @@ with tempfile.TemporaryDirectory() as td:
  # upgrade manifest added, as a future release would. No production trust is baked in.
  future=t/'next';shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
  (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
- (future/'upgrade'/f'{v0}.sha256').write_text(''.join(f'{fh(x)}  {x.relative_to(R/"payload")}\n' for x in sorted((R/'payload').rglob('*')) if x.is_file()))
+ if not previous:(future/'upgrade'/f'{v0}.sha256').write_text(''.join(f'{fh(x)}  {x.relative_to(R/"payload")}\n' for x in sorted((R/'payload').rglob('*')) if x.is_file()))
+ else:
+  assert (future/'upgrade'/f'{v0}.sha256').is_file()
+
  ins=future/'install.sh'
- assert "0.1.0-alpha15" in ins.read_text()
+ assert "0.1.0-alpha1[0-6]" in ins.read_text()
  run('sh','scripts/build.sh',cwd=future)
  archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz'
  priv=t/'fixture.sec';pub=t/'fixture.pub';run('usign','-G','-p',pub,'-s',priv,env=env);priv.chmod(0o600)
@@ -80,11 +92,11 @@ else:raise SystemExit(4)
  app=root/'usr/share/nightfall-relay';ud=root/'tmp/nightfall-relay-update';key=root/'etc/nightfall-relay-update.pub'
  init=t/'init';sh(init,'#!/bin/sh\n[ "$1" = start ] && exit 0;exit 1\n')
  worker=t/'worker'
- code=(R/'payload/usr/libexec/nightfall-relay-update').read_text().replace('#!/bin/sh','#!'+str(busy/'ash'),1)
+ code=(root/'usr/libexec/nightfall-relay-update').read_text().replace('#!/bin/sh','#!'+str(busy/'ash'),1)
  apath=str(b)+':'+str(busy)+':'+os.environ['PATH']
  for old,new in [('export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C','export PATH='+quote(apath)+' LC_ALL=C'),('DIR=/tmp/nightfall-relay-update','DIR='+quote(str(ud))),('APP=/usr/share/nightfall-relay','APP='+quote(str(app))),('KEY=/etc/nightfall-relay-update.pub','KEY='+quote(str(key))),('INIT=/etc/init.d/nightfall-relay-update-job','INIT='+quote(str(init)))]:assert code.count(old)==1;code=code.replace(old,new)
  sh(worker,code)
- rpc=t/'nightfall.relay.update';sh(rpc,(R/'payload/usr/libexec/rpcd/nightfall.relay.update').read_text().replace('/usr/libexec/nightfall-relay-update',str(worker)).replace('#!/bin/sh','#!'+str(busy/'ash'),1))
+ rpc=t/'nightfall.relay.update';sh(rpc,(root/'usr/libexec/rpcd/nightfall.relay.update').read_text().replace('/usr/libexec/nightfall-relay-update',str(worker)).replace('#!/bin/sh','#!'+str(busy/'ash'),1))
  assert set(json.loads(run(rpc,'list').stdout))=={'status','check','install'}
  acl=json.loads((R/'payload/usr/share/rpcd/acl.d/luci-app-nightfall-relay-update.json').read_text())['luci-app-nightfall-relay-update'];assert acl['read']['ubus']['nightfall.relay.update']==['status'] and set(acl['write']['ubus']['nightfall.relay.update'])=={'check','install'}
  def rpc_call(mode,obj=None):return json.loads(run(rpc,'call',mode,env=env,input=json.dumps(obj or {}).encode()).stdout)
@@ -104,9 +116,11 @@ else:raise SystemExit(4)
  install={'version':v1,'sha256':expected}
  assert status()['error']=='key_missing' and not (t/'requests').exists()
  shutil.copyfile(pub,key);key.chmod(0o600);assert status()['state']=='idle',status()
+ if not previous:assert status()['keySha256']==fh(pub)
  assert rpc_call('check',{'automatic':'maybe'})['error']=='invalid_input'
  assert rpc_call('install',install)['error']=='offer_changed'
- assert recheck()['state']=='available'
+ offer=recheck();assert offer['state']=='available'
+ if not previous:assert offer['expires']>time.time()
  assert rpc_call('check',{'automatic':True})['error']=='rate_limit'
  assert rpc_call('install',dict(version=v1,sha256='0'*64))['error']=='offer_changed'
  assert rpc_call('check',{'automatic':False})['error']=='rate_limit'
@@ -119,7 +133,7 @@ else:raise SystemExit(4)
  assert recheck()['state']=='available'
  (t/'lowspace').touch();assert rpc_call('install',install)['accepted'];s=job(False);assert s['error']=='space';(t/'lowspace').unlink();assert (app/'VERSION').read_text().strip()==v0
  sig.write_bytes(b'not a signature\n');s=recheck(False);assert s['error']=='signature' and 'version' not in s;assert rpc_call('install',install)['error']=='offer_changed';resetmeta()
- signed=json.loads(orig);signed['expires']=int(time.time())-10;signed['issued']=signed['expires']-60;resign(signed);assert recheck(False)['error']=='manifest_invalid';resetmeta()
+ signed=json.loads(orig);signed['expires']=int(time.time())-10;signed['issued']=signed['expires']-60;resign(signed);assert recheck(False)['error']==('manifest_invalid' if previous else 'manifest_expired');resetmeta()
  for ver in (v0,'0.1.0-alpha5'):
   signed=json.loads(orig);signed['version']=ver;resign(signed);assert recheck()['state']=='current'
  resetmeta();(app/'VERSION').write_text('0.1.0\n');assert recheck()['state']=='current';(app/'VERSION').write_text(v0+'\n')
@@ -128,8 +142,8 @@ else:raise SystemExit(4)
  real_mv=shutil.which('mv');mark=t/'fail-move';mark.touch()
  sh(b/'mv','#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ -f '+quote(str(mark))+' ];then rm '+quote(str(mark))+';exit 1;fi;;esac\nexec '+quote(real_mv)+' "$@"\n')
  assert rpc_call('install',install)['accepted'];assert status()['state']=='installing';assert job(False)['error']=='install_failed'
- for leaf in (R/'payload').rglob('*'):
-  if leaf.is_file():assert (root/leaf.relative_to(R/'payload')).read_bytes()==leaf.read_bytes(),leaf
+ for leaf in (p/'payload').rglob('*'):
+  if leaf.is_file():assert (root/leaf.relative_to(p/'payload')).read_bytes()==leaf.read_bytes(),leaf
  (b/'mv').unlink();assert recheck()['state']=='available'
  assert rpc_call('install',install)['accepted'];assert rpc_call('install',install)['error']=='busy';s=job();assert s['state']=='success' and s['current']==v1,s
  assert (app/'VERSION').read_text()==v1+'\n'

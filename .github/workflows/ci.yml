@@ -38,6 +38,7 @@ jobs:
           python3 -B tests/test_leds.py
           python3 -B tests/test_native_menu.py "$RUNNER_TEMP/relay-native/rootfs"
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs"
+          python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --previous
       - name: Browser fixture
         run: |
           python3 -m pip install 'playwright==1.62.0'
@@ -50,6 +51,7 @@ jobs:
           python3 -B tests/test_view.py
           python3 -B tests/test_update_view.py
           python3 -B tests/test_relay_features.py
+          python3 -B tests/test_alpha16_review.py
       - name: Verified reproducible archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

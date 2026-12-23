@@ -18,7 +18,7 @@ function newer(a,b){
 function readjson(f){ let s=readfile(f); if(!s || length(s)>8192)fail(); try{return json(s)}catch(e){fail()} }
 function manifest(f,current,now){
  const s=readfile(f); if(!s||length(s)>8192)fail(); let m;try{m=json(s)}catch(e){fail()}
- if(type(m)!='object'||length(keys(m))!=9||m.schema!==1||m.repo!=='Nikolai752/nightfall-relay'||!ver(m.version)||!hash(m.sha256)||!int(m.size,1,524288)||!int(m.installedBytes,1,524288)||!int(m.issued,1577836800,2147483647)||!int(m.expires,1577836800,2147483647)||!int(now,1577836800,2147483647)||m.issued>now+300||m.expires<=now||m.expires<=m.issued||m.expires-m.issued>2592000||type(m.notes)!='string'||length(m.notes)>2048)fail();
+ if(type(m)!='object'||length(keys(m))!=9||m.schema!==1||m.repo!=='Nikolai752/nightfall-relay'||!ver(m.version)||!hash(m.sha256)||!int(m.size,1,524288)||!int(m.installedBytes,1,524288)||!int(m.issued,1577836800,2147483647)||!int(m.expires,1577836800,2147483647)||!int(now,1577836800,2147483647)||m.issued>now+300||m.expires<=m.issued||m.expires-m.issued>2592000||type(m.notes)!='string'||length(m.notes)>2048)fail();
  // Canonical key order and number representation. Accept JSON string escaping only in notes.
  // This rejects repeated keys, extra whitespace, trailing documents and ambiguous scalar types.
  const pre=sprintf('{"schema":1,"repo":"Nikolai752/nightfall-relay","version":"%s","sha256":"%s","size":%d,"installedBytes":%d,"issued":%d,"expires":%d,"notes":',m.version,m.sha256,m.size,m.installedBytes,m.issued,m.expires);
@@ -30,6 +30,7 @@ function manifest(f,current,now){
  // Notes allow LF and TAB only, not other ASCII controls (including NUL/DEL).
  if(!length(m.notes) || match(replace(m.notes,/[\n\t]/g,''),/[[:cntrl:]]/))fail();
  if(!ver(current))fail();
+ if(m.expires<=now)exit(3);
  return {version:m.version,sha256:m.sha256,size:m.size,installedBytes:m.installedBytes,notes:m.notes,offered:newer(ver(current),ver(m.version)),expires:m.expires};
 }
 const mode=ARGV[0];
@@ -69,20 +70,21 @@ else if(mode==='checkinput' && length(ARGV)===2){
  if(exists(d,'automatic')&&type(d.automatic)!=='bool')fail();
  print(d.automatic?'1':'0');
 }
-else if(mode==='status' && length(ARGV)===7){
+else if(mode==='status' && (length(ARGV)===7||length(ARGV)===9)){
  const base={state:ARGV[1],current:ARGV[2],configured:ARGV[3]==='1',canUpdate:ARGV[4]==='1'}, now=+ARGV[6];
+ if(length(ARGV)===9){if(hash(ARGV[7]))base.keySha256=ARGV[7];if(length(ARGV[8])<=32&&!match(ARGV[8],/[^A-Za-z0-9_-]/))base.missingTool=ARGV[8];}
  if(base.state==='idle' && ARGV[5]!=='-') {
   const d=readjson(ARGV[5]);if(type(d)!=='object')fail();
   if(d.current===base.current || (d.state==='installing' && d.version===base.current)){
    if(type(d.state)==='string'&&index(['checking','current','available','installing','success','error'],d.state)>=0)base.state=d.state;
    if(int(d.checked,0,2147483647))base.checked=d.checked;
    if(type(d.error)==='string')base.error=d.error;
-   if(ver(d.version)&&hash(d.sha256)&&type(d.notes)==='string') {base.version=d.version;base.sha256=d.sha256;base.notes=d.notes;}
+   if(ver(d.version)&&hash(d.sha256)&&type(d.notes)==='string') {base.version=d.version;base.sha256=d.sha256;base.notes=d.notes;if(int(d.expires,1577836800,2147483647))base.expires=d.expires;}
    // VERSION changes before the installer finishes reloading rpcd. Only the worker,
    // after a successful transaction, may set success. Never infer it on reconnect.
    if((base.state==='installing'||base.state==='checking')&&(!int(d.mono,0,2147483647)||now<d.mono||now-d.mono>240)){base.state='error';base.error='interrupted';}
    if(base.state==='success'&&base.version!==base.current){base.state='error';base.error='version_mismatch';}
-   if(base.state==='available'&&(!int(d.expires,1577836800,2147483647)||time()>=d.expires)){base.state='error';base.error='offer_expired';}
+   if((base.state==='available'||base.state==='current'&&exists(d,'expires'))&&(!int(d.expires,1577836800,2147483647)||time()>=d.expires)){base.state='error';base.error='offer_expired';}
   }
  }
  print(sprintf('%J\n',base));

@@ -21,22 +21,26 @@ trustedkey(){ [ ! -L "$KEY" ] && [ -f "$KEY" ] && [ "$(wc -c < "$KEY")" -le 512 
 safe_version(){ case "$1" in ''|*[!0-9a-z.-]*) return 1;; esac; [ "${#1}" -le 32 ]; }
 current(){ v=$(cat "$APP/VERSION" 2>/dev/null || :); safe_version "$v" && printf %s "$v" || printf unknown; }
 ready(){
- S=idle; C=0; A=0; E=''
+ S=idle; C=0; A=0; E=''; KS=''; MT=''
  if [ -L "$APP/.tar-managed" ] || [ ! -f "$APP/.tar-managed" ] || [ "$(cat "$APP/.tar-managed")" != 'nightfall-relay-tar-v1' ]; then S=unavailable;E=not_tar;return;fi
  if [ ! -e "$KEY" ] && [ ! -L "$KEY" ]; then S=unconfigured;E=key_missing;return;fi
  if ! trustedkey; then S=unconfigured;E=key_invalid;return;fi
  C=1
+ if command -v sha256sum >/dev/null 2>&1;then
+  k=$(sha256sum "$KEY" 2>/dev/null | awk '{print $1}') || k=''
+  case "$k" in *[!0-9a-f]*) :;; *) [ "${#k}" != 64 ] || KS=$k;;esac
+ fi
  if [ -e "$DIR/recovery" ] || [ -L "$DIR/recovery" ];then S=unavailable;E=rollback_failed;return;fi
  for tool in curl usign ucode flock gzip tar sha256sum mktemp wc awk sed head df cut; do
-  if ! command -v "$tool" >/dev/null 2>&1;then S=unavailable;E=tools_missing;return;fi
+  if ! command -v "$tool" >/dev/null 2>&1;then S=unavailable;E=tools_missing;MT=$tool;return;fi
  done
  if ! usign -F -p "$KEY" >/dev/null 2>&1;then S=unconfigured;C=0;E=key_invalid;return;fi
- if [ ! -x "$INIT" ];then S=unavailable;E=tools_missing;return;fi
+ if [ ! -x "$INIT" ];then S=unavailable;E=tools_missing;MT=update-job;return;fi
  A=1
 }
 bare(){
  # All fields are fixed error codes, sanitized local version or boolean literals.
- printf '{"state":"%s","current":"%s","configured":%s,"canUpdate":%s,"error":"%s"}\n' "$1" "$(current)" "$(if [ "$C" = 1 ];then echo true;else echo false;fi)" "$(if [ "$A" = 1 ];then echo true;else echo false;fi)" "$2"
+ printf '{"state":"%s","current":"%s","configured":%s,"canUpdate":%s,"error":"%s","keySha256":"%s","missingTool":"%s"}\n' "$1" "$(current)" "$(if [ "$C" = 1 ];then echo true;else echo false;fi)" "$(if [ "$A" = 1 ];then echo true;else echo false;fi)" "$2" "$KS" "$MT"
 }
 filesafe(){
  for f in lock state.json offer.json offer.sig last-check job install.log; do
@@ -46,10 +50,10 @@ filesafe(){
 status(){
  ready
  if [ "$S" != idle ];then bare "$S" "$E";return;fi
- if [ ! -e "$DIR" ] && [ ! -L "$DIR" ];then uc status idle "$(current)" 1 1 - "$(mono)";return;fi
+ if [ ! -e "$DIR" ] && [ ! -L "$DIR" ];then uc status idle "$(current)" 1 1 - "$(mono)" "$KS" "$MT";return;fi
  if ! privdir "$DIR" || ! filesafe;then A=0;bare unavailable unsafe_state;return;fi
  f=-;[ ! -f "$DIR/state.json" ] || f="$DIR/state.json"
- uc status idle "$(current)" 1 1 "$f" "$(mono)" || bare error invalid_state
+ uc status idle "$(current)" 1 1 "$f" "$(mono)" "$KS" "$MT" || bare error invalid_state
 }
 lock_open(){
  [ -e "$DIR" ] || mkdir "$DIR" 2>/dev/null || :
@@ -136,12 +140,15 @@ worker(){
  trap 'exit 1' HUP INT TERM
  reason=network;fetch "$RAW" "$work/meta" 8192 0 && fetch "$RAW.sig" "$work/sig" 512 0 || exit 1
  reason=signature;usign -V -m "$work/meta" -p "$KEY" -x "$work/sig" >/dev/null 2>&1 || exit 1
- reason=manifest_invalid;fields=$(uc manifest "$work/meta" "$(current)" "$(now)") || exit 1
+ reason=manifest_invalid
+ if fields=$(uc manifest "$work/meta" "$(current)" "$(now)");then :;else
+  rc=$?;[ "$rc" != 3 ] || reason=manifest_expired;exit 1
+ fi
  v=$(printf '%s\n' "$fields"|sed -n '1p');h=$(printf '%s\n' "$fields"|sed -n '2p')
  size=$(printf '%s\n' "$fields"|sed -n '3p');installed=$(printf '%s\n' "$fields"|sed -n '4p');offered=$(printf '%s\n' "$fields"|sed -n '5p')
  if [ "$kind" = check ];then
    mv -f "$work/meta" "$DIR/offer.json";mv -f "$work/sig" "$DIR/offer.sig";reason=-
-   if [ "$offered" = 1 ];then outcome=available;desc="$DIR/offer.json";else outcome=current;fi
+   desc="$DIR/offer.json";if [ "$offered" = 1 ];then outcome=available;else outcome=current;fi
    return
  fi
  reason=offer_changed
