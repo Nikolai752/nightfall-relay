@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+case "$#:$1:$2" in
+ 1:list:) printf '%s\n' '{"status":{},"check":{"automatic":"Boolean"},"install":{"version":"String","sha256":"String"}}';;
+ 2:call:status|2:call:check|2:call:install) exec /usr/libexec/nightfall-relay-update "$2";;
+ *) exit 1;;
+esac

@@ -1,0 +1,7 @@
+{
+ "luci-app-nightfall-relay-update": {
+  "description": "Check and explicitly install signed Nightfall Relay TAR updates",
+  "read": { "ubus": { "nightfall.relay.update": [ "status" ] } },
+  "write": { "ubus": { "nightfall.relay.update": [ "check", "install" ] } }
+ }
+}

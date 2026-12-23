@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the shipped archive path, not a second installer, on an isolated root."""
-import pathlib,subprocess,tempfile,tarfile,os,shutil,json
+import pathlib,subprocess,tempfile,tarfile,os,shutil,json,fcntl,hashlib,io
 R=pathlib.Path(__file__).resolve().parents[1]
 v=(R/'VERSION').read_text().strip(); base='nightfall-relay-'+v
 with tempfile.TemporaryDirectory() as d:
@@ -60,6 +60,11 @@ if kind=='history':
   if not bad:s['running']=False;s['registered']=False
  elif cmd=='disable':s['enabled']=False;s['partial_enable']=False
  else:raise SystemExit(99)
+elif kind=='update':
+ if cmd=='registered':rc=0 if s.get('update_registered',False) else 1
+ elif cmd=='stop':
+  if not bad:s['update_registered']=False
+ else:raise SystemExit(99)
 elif (kind,cmd)!=('rpcd','restart'):raise SystemExit(99)
 state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
 """ %(str(service),str(history_dir)))
@@ -74,11 +79,23 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   p=subprocess.run(['sh','./install.sh',what],cwd=pp,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},capture_output=True)
   assert (p.returncode==0)==success,(what,p.returncode,p.stdout,p.stderr)
   return p
- def snap():return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
- before=snap();run('check');assert before==snap();assert service_state()['calls']==[]
+ update_dir=root/'tmp/nightfall-relay-update';update_lock=update_dir/'lock'
+ def snap():return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file() and p!=update_lock}
+ before=snap();run('check');assert before==snap();assert service_state()['calls']==[];assert not update_dir.exists()
+ # Reject symlinked lock directory/file without following or mutating targets.
+ update_dir.parent.mkdir(exist_ok=True)
+ target=d/'external-lock';target.mkdir();(target/'lock').write_text('external')
+ update_dir.symlink_to(target,target_is_directory=True);run('install',False);assert (target/'lock').read_text()=='external';update_dir.unlink()
+ update_dir.mkdir(mode=0o700);update_lock.symlink_to(target/'lock');run('install',False);assert (target/'lock').read_text()=='external';update_lock.unlink()
+ # A manual install/remove cannot interfere with an active one-shot updater.
+ with update_lock.open('w') as locked:
+  update_lock.chmod(0o600);fcntl.flock(locked,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  run('install',False);run('remove',False);assert before==snap()
+ # The key is owner-managed, not part of any install/upgrade/remove payload.
+ owner_key=root/'etc/nightfall-relay-update.pub';owner_key.write_text('fixture public key (unmanaged)');before=snap()
  # Safe refusal of a symlinked data directory; target is never opened or removed.
  external=d/'unrelated-vol';external.mkdir();(external/'samples.tsv').write_text('untouched')
- history_dir.parent.mkdir();history_dir.symlink_to(external,target_is_directory=True)
+ history_dir.parent.mkdir(exist_ok=True);history_dir.symlink_to(external,target_is_directory=True)
  run('install',False);assert (external/'samples.tsv').read_text()=='untouched';history_dir.unlink()
  assert before==snap()
  # Failure after partial enable/start or at rpcd restart must roll files and marker back.
@@ -98,7 +115,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  assert service_state()['calls'].count('history:start')==starts
  service_change(running=True,registered=True,enabled=True)
  # All three installed service/helper scripts must be executable.
- for f in ('etc/init.d/nightfall-relay-history','usr/libexec/nightfall-relay-sampler','usr/libexec/nightfall-relay-history'):
+ for f in ('etc/init.d/nightfall-relay-history','usr/libexec/nightfall-relay-sampler','usr/libexec/nightfall-relay-history','usr/libexec/nightfall-relay-update','usr/libexec/rpcd/nightfall.relay.update','etc/init.d/nightfall-relay-update-job'):
   assert (root/f).stat().st_mode & 0o111
  rpc=root/'usr/libexec/rpcd/nightfall.relay'
  assert set(json.loads(subprocess.check_output([str(rpc),'list'])))=={'snapshot','history','clientHistory'}
@@ -125,6 +142,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  for prior in ('0.1.0-alpha1','0.1.0-alpha2','0.1.0-alpha3','0.1.0-alpha4'):
   oldbase='nightfall-relay-'+prior
   oldtar=R/'dist'/(oldbase+'.tar.gz')
+  if not oldtar.exists():oldtar=R.parent/'nightfall-relay'/'dist'/(oldbase+'.tar.gz')
   if not oldtar.exists():continue
   with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
   subprocess.run(['sh','install.sh','install'],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
@@ -148,6 +166,46 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  if (d/oldbase).exists():
   for action in ('install','restore-overview'):subprocess.run(['sh','install.sh',action],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
   run('upgrade');assert not overlay.exists();run('install');assert installed==snap();run('remove');assert before==snap()
+ # Alpha5 regression: build from the exact published runtime Git tree, never the
+ # Alpha6 worktree. Check every file against the upgrade manifest before testing.
+ prior='0.1.0-alpha5';oldbase='nightfall-relay-'+prior
+ oldtar=R/'dist'/(oldbase+'.tar.gz')
+ if not oldtar.exists():
+  oldsrc=d/'alpha5-source';oldsrc.mkdir()
+  blob=subprocess.check_output(['git','archive','bb0f4c0'],cwd=R)
+  with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
+  subprocess.run(['sh','scripts/build.sh'],cwd=oldsrc,check=True,capture_output=True)
+  oldtar=oldsrc/'dist'/(oldbase+'.tar.gz')
+ with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
+ olddir=d/oldbase
+ expected={line.split()[1]:line.split()[0] for line in (R/'upgrade'/f'{prior}.sha256').read_text().splitlines()}
+ actual={str(f.relative_to(olddir/'payload')):hashlib.sha256(f.read_bytes()).hexdigest() for f in (olddir/'payload').rglob('*') if f.is_file()}
+ assert expected==actual, 'alpha5 upgrade manifest does not match release payload'
+ oldenv={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']}
+ for mode in ('running','disabled','stopped'):
+  subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,check=True,capture_output=True)
+  subprocess.run(['sh','install.sh','restore-overview'],cwd=olddir,env=oldenv,check=True,capture_output=True)
+  service_change(running=(mode=='running'),registered=(mode=='running'),enabled=(mode!='disabled'))
+  state_before={k:service_state()[k] for k in ('running','registered','enabled')}
+  starts=service_state()['calls'].count('history:start');hist=(history_dir/'samples.tsv');hist.write_text('persist this volatile history')
+  previous=snap();fail_once('rpcd:restart');run('upgrade',False)
+  assert previous==snap(),mode
+  assert state_before=={k:service_state()[k] for k in state_before},mode
+  assert service_state()['calls'].count('history:start')==starts
+  # Failure after a later replacement restores previous file bytes and leaves service alone.
+  fake=bin/'mv';failmark=d/'alpha5-rename-fail';fake.write_text('#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ ! -e "'+str(failmark)+'" ]; then touch "'+str(failmark)+'";exit 1;fi;;esac\nexec /bin/mv "$@"\n');fake.chmod(0o755)
+  run('upgrade',False);assert failmark.exists() and snap()==previous;fake.unlink();failmark.unlink()
+  # Inherited worker lock is accepted only with actually open FD 9 on exact path.
+  failed=subprocess.run(['sh','install.sh','upgrade'],cwd=pp,env={**oldenv,'RELAY_UPDATE_LOCK_HELD':'1'},capture_output=True);assert failed.returncode!=0
+  succeeded=subprocess.run(['sh','-c','exec 9>>"$RELAY_TEST_ROOT/tmp/nightfall-relay-update/lock"; flock -n 9 || exit 99; RELAY_UPDATE_LOCK_HELD=1 sh ./install.sh upgrade'],cwd=pp,env=oldenv,capture_output=True);assert succeeded.returncode==0,succeeded.stderr
+  assert not overlay.exists() and hist.read_text()=='persist this volatile history'
+  assert state_before=={k:service_state()[k] for k in state_before},mode
+  assert service_state()['calls'].count('history:start')==starts
+  assert owner_key.read_text()=='fixture public key (unmanaged)'
+  # Uninstaller refuses active registered updater if it cannot be stopped.
+  service_change(update_registered=True);fail_once('update:stop');run('remove',False);assert rpc.exists()
+  statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
+  run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()

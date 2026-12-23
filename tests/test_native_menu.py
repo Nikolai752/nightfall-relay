@@ -49,5 +49,5 @@ with tempfile.TemporaryDirectory() as td:
  assert not 'overview-stock' in children(restored);assert 'nightfall-relay' in children(restored)
  install('install');assert tree()==after;install('remove')
  assert tree()==before
- assert {str(f.relative_to(root)):f.read_bytes() for f in root.rglob('*') if f.is_file()}==initial
+ assert {str(f.relative_to(root)):f.read_bytes() for f in root.rglob('*') if f.is_file() and f!=root/'tmp/nightfall-relay-update/lock'}==initial
  print('PASS: native jsonfilter, exact stock LuCI dispatcher merge, main URL, native route restoration and byte-for-byte unchanged stock files')

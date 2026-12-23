@@ -13,9 +13,42 @@ fail(){ printf 'Остановка: %s\n' "$*" >&2; exit 1; }
 if [ -z "$ROOT" ]; then
   [ "$(id -u)" -eq 0 ] || fail 'Требуется root.'
 fi
+# All mutating operations serialize with the one-shot signed updater. A lock inode
+# is intentionally kept until reboot: unlinking it while held permits a second lock.
+# OpenWrt without flock retains the existing manual installation path; the updater
+# itself cannot run without flock. Never authorize a caller-supplied path.
+UPDATE_DIR="$ROOT/tmp/nightfall-relay-update"
+UPDATE_LOCK="$UPDATE_DIR/lock"
+if [ "$ACTION" != check ]; then
+ if command -v flock >/dev/null 2>&1; then
+  [ ! -L "$UPDATE_DIR" ] || fail 'Небезопасный путь блокировки обновления.'
+  if [ ! -e "$UPDATE_DIR" ]; then
+   (umask 077; mkdir -p "$ROOT/tmp"; mkdir "$UPDATE_DIR") 2>/dev/null || :
+  fi
+  [ -d "$UPDATE_DIR" ] && LC_ALL=C ls -ldn "$UPDATE_DIR" | awk -v uid="$(id -u)" '$1=="drwx------" && $3==uid {ok=1} END{exit !ok}' || fail 'Небезопасный каталог блокировки обновления.'
+  [ ! -L "$UPDATE_LOCK" ] || fail 'Небезопасный файл блокировки обновления.'
+  if [ ! -e "$UPDATE_LOCK" ]; then
+   (umask 077; set -C; : > "$UPDATE_LOCK") 2>/dev/null || :
+  fi
+  [ -f "$UPDATE_LOCK" ] && LC_ALL=C ls -ldn "$UPDATE_LOCK" | awk -v uid="$(id -u)" '$1=="-rw-------" && $3==uid {ok=1} END{exit !ok}' || fail 'Небезопасный файл блокировки обновления.'
+  if [ "${RELAY_UPDATE_LOCK_HELD:-}" = 1 ]; then
+   [ "$ACTION" = upgrade ] && [ "$(readlink "/proc/$$/fd/9" 2>/dev/null || :)" = "$UPDATE_LOCK" ] || fail 'Нет унаследованной блокировки обновления.'
+  else
+   exec 9>>"$UPDATE_LOCK"
+  fi
+  flock -n 9 || fail 'Другая установка или обновление Relay ещё выполняется.'
+ else
+  [ -z "${RELAY_UPDATE_LOCK_HELD:-}" ] && [ ! -e "$UPDATE_DIR" ] && [ ! -L "$UPDATE_DIR" ] || fail 'Без flock нельзя проверить существующую блокировку обновления.'
+ fi
+fi
 FILES='usr/libexec/rpcd/nightfall.relay
 usr/libexec/nightfall-relay-sampler
 usr/libexec/nightfall-relay-history
+usr/libexec/nightfall-relay-update
+usr/libexec/rpcd/nightfall.relay.update
+usr/share/nightfall-relay/update.uc
+etc/init.d/nightfall-relay-update-job
+usr/share/rpcd/acl.d/luci-app-nightfall-relay-update.json
 usr/share/nightfall-relay/history.awk
 etc/init.d/nightfall-relay-history
 usr/share/nightfall-relay/LICENSE
@@ -82,6 +115,37 @@ history_registered(){
  jsonfilter -s "$status" -e '@' >/dev/null 2>&1 || return 2
  [ -n "$(jsonfilter -s "$status" -e '@["nightfall-relay-history"]' 2>/dev/null || :)" ]
 }
+update_registered(){
+ if [ -n "$ROOT" ]; then "$TEST_HOOK" update registered; return $?; fi
+ status=$(ubus call service list '{"name":"nightfall-relay-update-job"}' 2>/dev/null) || return 2
+ jsonfilter -s "$status" -e '@' >/dev/null 2>&1 || return 2
+ [ -n "$(jsonfilter -s "$status" -e '@["nightfall-relay-update-job"]' 2>/dev/null || :)" ]
+}
+update_stop(){
+ [ "$lifecycle" = 1 ] || return 0
+ if update_registered; then
+  if [ -z "$ROOT" ]; then
+   "$ROOT/etc/init.d/nightfall-relay-update-job" stop || return 1
+  else "$TEST_HOOK" update stop || return 1; fi
+ else reg=$?; [ "$reg" = 1 ] || return 1; fi
+ if update_registered; then return 1; else reg=$?; [ "$reg" = 1 ]; fi
+}
+update_state_validate(){
+ [ -d "$UPDATE_DIR" ] || return 0
+ for f in state.json offer.json offer.sig last-check job install.log recovery; do
+  [ ! -L "$UPDATE_DIR/$f" ] || return 1
+  if [ -e "$UPDATE_DIR/$f" ]; then
+   [ -f "$UPDATE_DIR/$f" ] && LC_ALL=C ls -ldn "$UPDATE_DIR/$f" | awk -v uid="$(id -u)" '$1=="-rw-------" && $3==uid {ok=1} END{exit !ok}' || return 1
+  fi
+ done
+}
+update_state_cleanup(){
+ update_state_validate || return 1
+ [ -d "$UPDATE_DIR" ] || return 0
+ for f in state.json offer.json offer.sig last-check job install.log recovery; do
+  [ ! -e "$UPDATE_DIR/$f" ] || rm -f "$UPDATE_DIR/$f" || return 1
+ done
+}
 history_stop_disable(){
  [ "$lifecycle" = 1 ] || return 0
  [ -x "$SERVICE" ] || return 1
@@ -130,7 +194,7 @@ if [ "$ACTION" = upgrade ]; then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3|0.1.0-alpha4) ;;
+  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3|0.1.0-alpha4|0.1.0-alpha5) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -185,6 +249,7 @@ fi
 if [ "$ACTION" = remove ]; then
  [ -f "$MANAGED" ] || fail 'Панель не установлена.'
  volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не удалено.'
+ update_state_validate || fail 'Небезопасное временное состояние обновлений; ничего не удалено.'
  if [ -z "$ROOT" ]; then
   [ "$(uci -q get luci.main.mediaurlbase || :)" != "$REG" ] || fail 'Сначала выберите другую активную тему LuCI (например Bootstrap).'
   old=$(uci -q get luci.themes.NightfallRelay || :)
@@ -192,7 +257,9 @@ if [ "$ACTION" = remove ]; then
    [ -z "$(uci -q changes luci)" ] || fail 'Сначала завершите изменения LuCI.'
   fi
  fi
+ update_stop || fail 'Не удалось остановить службу обновления Relay. Файлы сохранены.'
  history_stop_disable || fail 'Не удалось остановить или отключить историю Relay. Файлы сохранены.'
+ update_state_cleanup || fail 'Не удалось безопасно удалить временное состояние обновления Relay. Файлы пакета сохранены.'
  volatile_cleanup || fail 'Не удалось безопасно удалить временную историю Relay. Файлы пакета сохранены.'
  if [ -z "$ROOT" ] && [ "$old" = "$REG" ]; then
   uci delete luci.themes.NightfallRelay; uci commit luci
@@ -209,7 +276,7 @@ else
  fi
  if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
  NEW_SERVICE=0
- if [ "$INSTALLED" != '0.1.0-alpha5' ]; then
+ if [ "$INSTALLED" != '0.1.0-alpha5' ] && [ "$INSTALLED" != '0.1.0-alpha6' ]; then
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
  fi
@@ -256,7 +323,7 @@ else
    mkdir -p "$dir"
    current=$(mktemp "$dir/.nr-file.XXXXXX")
    cp "$BASE/payload/$f" "$current"
-   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
+   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history|usr/libexec/nightfall-relay-update|usr/libexec/rpcd/nightfall.relay.update|etc/init.d/nightfall-relay-update-job) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
    [ "$(hash "$BASE/payload/$f")" = "$(hash "$current")" ] || fail "Повреждён /$f"
    printf '%s\n' "$f" >> "$log"
    mv "$current" "$dest";current=''

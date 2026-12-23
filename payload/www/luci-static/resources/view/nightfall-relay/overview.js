@@ -9,6 +9,11 @@ const sample = rpc.declare({object:'nightfall.relay',method:'snapshot',reject:tr
 const readHistory=rpc.declare({object:'nightfall.relay',method:'history',reject:true});
 const readClientHistory=rpc.declare({object:'nightfall.relay',method:'clientHistory',params:['ifname','mac'],reject:true});
 const historyInterval=30000;
+const updateAccess=rpc.declare({object:'session',method:'access',params:['scope','object','function'],expect:{access:false}});
+const updateStatus=rpc.declare({object:'nightfall.relay.update',method:'status',reject:true});
+const updateCheck=rpc.declare({object:'nightfall.relay.update',method:'check',params:['automatic'],reject:true});
+const updateInstall=rpc.declare({object:'nightfall.relay.update',method:'install',params:['version','sha256'],reject:true});
+
 const ms=5000, cap=61, svgNS='http://www.w3.org/2000/svg';
 const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
 const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -271,6 +276,126 @@ function details(root){
  dialog.addEventListener('close',()=>{token++;selected=null;dgraph=null;saved=null;chartBox.replaceChildren();const b=Array.from(root.querySelectorAll('button[data-detail]')).find(x=>x.dataset.detail===focusKey);const active=document.activeElement;if(active===document.body||!active||dialog.contains(active)||!root.contains(active)){if(b)b.focus();else root.querySelector('.nr-refresh')?.focus()}focusKey=null});
  return {open,update,poll,history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;if(dialog.open)dialog.close();selected=null;dgraph=null}};
 }
+const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
+const updaterVersion='0.1.0-alpha6';
+const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
+const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
+function signedOffer(s){return s&&s.state==='available'&&safeVersion(s.version)&&typeof s.sha256==='string'&&/^[a-fA-F0-9]{64}$/.test(s.sha256)?{version:s.version,sha256:s.sha256}:null}
+function validUpdate(s){return s&&typeof s==='object'&&updateStates.includes(s.state)&&safeVersion(s.current)&&typeof s.configured==='boolean'}
+function updateError(code){
+ const labels={not_tar:'Обновление предназначено только для TAR-установок Relay.',worker_start:'Не удалось запустить задание обновления.',unsafe_state:'Временное состояние требует ручной проверки.',invalid_state:'Не удалось прочитать состояние.',offer_expired:'Срок предложения истёк; проверьте снова.',interrupted:'Задание прервано. Проверьте установленную версию через SSH.',rollback_failed:'Откат не завершён. Остановитесь и проверьте журнал через SSH.',archive_invalid:'Неверный формат архива.',version_mismatch:'Версия после установки не подтверждена.',key_missing:'Нет ключа владельца релизов.',key_invalid:'Ключ владельца некорректен.',tools_missing:'На устройстве отсутствуют необходимые инструменты.',signature:'Подпись релиза не подтверждена.',signature_failed:'Подпись релиза не подтверждена.',manifest_invalid:'Манифест релиза некорректен.',hash_mismatch:'Контрольная сумма архива не совпала.',network:'Не удалось получить данные релиза.',download:'Не удалось загрузить релиз.',rate_limit:'Недавняя проверка уже выполнена; повторите позже.',permission:'Нет прав на обновление.',denied:'Нет прав на обновление.',busy:'Другая операция ещё выполняется.',space:'Недостаточно места для безопасного обновления.',install_failed:'Установка не завершена.',offer_changed:'Подписанное предложение изменилось; проверьте снова.'};
+ return typeof code==='string'&&Object.hasOwn(labels,code)?labels[code]:(typeof code==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(code)?'Операция завершилась ошибкой: '+code+'.':'Операция не подтверждена. Проверьте состояние и используйте штатный SSH-способ при необходимости.');
+}
+function updater(root){
+ const [card,content]=block('Обновления Relay',null,'nr-update','Подписанные релизы владельца','refresh');
+ const current=el('strong','nr-update-version',updaterVersion),status=chip('Ожидание',''),checked=el('span','nr-min','Последняя проверка: —'),offer=el('div','nr-update-offer'),message=el('p','nr-note nr-update-message','Запрашиваем состояние обновлений…');
+ message.setAttribute('role','status');
+ const check=el('button','nr-control',[icon('refresh'),'Проверить обновления']),install=el('button','nr-control nr-update-install','Установить'),refresh=el('button','nr-control nr-update-status',[icon('info'),'Обновить статус']);
+ for(const b of [check,install,refresh])b.type='button';
+ const auto=el('input','');auto.type='checkbox';auto.setAttribute('aria-label','Автопроверка обновлений');
+ try{auto.checked=localStorage.getItem(updateAutoKey)==='1'}catch(_){}
+ const toggle=el('label','nr-update-auto',[auto,el('span','',[el('strong','','Автопроверка'),el('small','nr-min','Только открытая страница · не чаще 6 ч')])]);
+ content.append(el('div','nr-update-current',[el('div','',[el('span','nr-k','Установлена версия'),current]),status]),checked,offer,message,toggle,el('div','nr-update-actions',[check,install,refresh]),el('p','nr-note','Установка только после вашего подтверждения. Резервный способ: локальный TAR + SHA-256 владельца через штатный SSH-установщик.'));
+ const dialog=el('dialog','nr-dialog nr-update-dialog'), frame=el('div','nr-dialog-frame'),dt=el('h2','','Подтверждение обновления');dt.id='nr-update-dialog-title';
+ const close=el('button','nr-control nr-close','×');close.type='button';close.setAttribute('aria-label','Закрыть подтверждение обновления');
+ const confirmation=el('div','nr-update-confirm'),cancel=el('button','nr-control','Отмена'),confirm=el('button','nr-control nr-update-install','Установить подтверждённую версию');
+ cancel.type=confirm.type='button';dialog.setAttribute('aria-labelledby',dt.id);
+ frame.append(el('div','nr-dialog-head',[dt,close]),confirmation,el('p','nr-note','Во время обновления интерфейс может временно перестать отвечать. Успех будет показан только после проверки установленной версии.'),el('div','nr-update-actions',[cancel,confirm]));dialog.append(frame);root.append(dialog);
+ let value=null,disposed=false,inFlight=false,pending=null,timer=null,chosen=null,notice='',transportFailed=false,timedOut=false,permissions=null;
+ function runnable(){return !disposed&&root.isConnected&&!document.hidden}
+ function allowed(kind='check',automatic=false){return !!(!transportFailed&&!timedOut&&value&&value.configured===true&&value.canUpdate===true&&permissions?.[kind]===true&&(!automatic||permissions.install===true)&&!['unconfigured','unavailable','checking','installing'].includes(value.state))}
+ function storedAttempt(){try{const n=Number(localStorage.getItem(updateLastKey));if(Number.isFinite(n)&&n>0)return n}catch(_){}return 0}
+ let localAttempt=0;function lastAttempt(){return Math.max(localAttempt,storedAttempt())}
+ function attempted(){localAttempt=Date.now();try{localStorage.setItem(updateLastKey,String(localAttempt))}catch(_){}}
+ function render(){
+  const s=value, available=signedOffer(s), working=!!pending||inFlight||!!(s&&['checking','installing'].includes(s.state));
+  const names={unconfigured:'Не настроено',unavailable:'Недоступно',idle:'Готово к проверке',checking:'Проверяем…',current:'Актуальная версия',available:'Есть обновление',installing:'Установка…',success:'Установлено',error:'Ошибка'};
+  const style=s&&['current','success','available'].includes(s.state)?'ok':s&&['unavailable','unconfigured','error'].includes(s.state)?'warn':'';
+  current.textContent=s?s.current:updaterVersion;
+  status.textContent=timedOut?'Не подтверждено':pending?(pending.kind==='install'?'Проверяем установку…':'Проверяем…'):transportFailed?'Связь недоступна':s?names[s.state]:'Ожидание';status.className='nr-chip '+(transportFailed?'warn':style);
+  checked.textContent='Последняя проверка: '+(s&&Number.isSafeInteger(s.checked)&&s.checked>0&&s.checked<253402300800?new Date(s.checked*1000).toLocaleString('ru-RU'):'—');
+  const note=available&&s&&typeof s.notes==='string'?s.notes.slice(0,2000):'';
+  offer.replaceChildren(...(available?[el('div','nr-update-signed',[glyph('info','blue'),el('div','',[el('span','nr-k','Подписанный релиз'),el('strong','',available.version)])]),el('div','nr-update-hash',[el('span','nr-min','SHA-256'),el('code','',available.sha256)]),...(note?[el('p','nr-update-notes',note)]:[])]:[]));
+  offer.hidden=!available;
+  let why='';
+  if(s&&s.state==='unconfigured')why='Для защищённых обновлений нужен ключ владельца релизов. До настройки доступна ручная установка через SSH.';
+  else if(s&&s.state==='unavailable')why='Обновление недоступно: '+(s.error?updateError(s.error):'проверьте необходимые инструменты и настройки.');
+  else if(s&&(s.canUpdate!==true||!permissions?.check||!permissions?.install))why='Для проверки и установки необходимы подтверждённые права администратора и средства защищённого обновления.';
+  else if(s&&s.state==='error')why=updateError(s.error);
+  else if(s&&s.state==='available'&&!available)why='Подтверждённая версия или контрольная сумма не получены. Установка заблокирована.';
+  else if(s&&s.state==='success')why='Текущая установленная версия: '+s.current;
+  else if(s&&s.state==='current')why='Подписанное обновление не требуется.';
+  else if(!s)why='Сервис обновлений не ответил. Используйте ручной способ при необходимости.';
+  message.textContent=notice||why;
+  check.disabled=working||!allowed('check');install.hidden=!available;install.disabled=working||!allowed('install')||!available;refresh.disabled=inFlight;
+  install.textContent=available?'Установить '+available.version:'Установить';
+  auto.disabled=working||(!auto.checked&&!allowed('check',true));
+ }
+ function clearTimer(){clearTimeout(timer);timer=null}
+ function schedule(){
+  clearTimer();if(!runnable()||inFlight)return;
+  if(pending){timer=setTimeout(()=>poll(),updatePoll);return}
+  if(auto.checked&&allowed('check',true)&&!(value&&value.state==='available')){
+   // No repeated auto-check for an offer already visible. Browser and backend both limit checks.
+   const delay=Math.max(0,lastAttempt()+updateEvery-Date.now());timer=setTimeout(()=>{if(runnable())poll(true)},Math.min(delay,updateEvery));
+  }
+ }
+ function finish(msg){pending=null;notice=msg||'';render()}
+ function reconcile(s,direct){
+  value=s;transportFailed=false;
+  if(!pending){
+   if(!timedOut&&['checking','installing'].includes(s.state))pending={kind:s.state==='installing'?'external-install':'external-check',start:performance.now(),limit:180000};
+   return;
+  }
+  const op=pending;if(['checking','installing'].includes(s.state))op.observed=true;
+  if(s.state==='error'){finish(updateError(s.error));return}
+  if(op.kind==='install'){
+   if(s.state==='success'&&s.current===op.version){finish('Обновление подтверждено: установлена версия '+s.current+'.');return}
+   if(s.state==='success'){finish('Завершение установки не подтверждено: ожидается '+op.version+', текущая версия '+s.current+'.');return}
+   if(s.state==='unconfigured'||s.state==='unavailable'){finish('Установка не подтверждена. '+(s.error?updateError(s.error):'Проверьте состояние через SSH.'));return}
+   if(s.canUpdate!==true&&!['checking','installing'].includes(s.state)){finish('Установка не подтверждена: нет прав администратора.');return}
+  }else if(op.kind==='check'){
+   if(['available','current'].includes(s.state)){finish(op.uncertain&&!op.observed&&s.checked===op.previousChecked?'Команда проверки не подтверждена; показан предыдущий результат.':'');return}
+   if(['unconfigured','unavailable'].includes(s.state)||s.canUpdate!==true){finish('Проверка не выполнена. '+(s.error?updateError(s.error):'Проверьте права и настройки.'));return}
+   if(direct&&s.state==='idle'){finish('Проверка не подтверждена. Обновите статус или повторите позже.');return}
+  }else if(!['checking','installing'].includes(s.state)){
+   finish(s.state==='success'?'Текущая версия подтверждена: '+s.current+'.':'');return;
+  }
+ }
+ function expired(){if(!pending||performance.now()-pending.start<pending.limit)return false;timedOut=true;finish('Истекло время ожидания. Результат не подтверждён. Обновите статус или проверьте версию через SSH.');return true}
+ async function poll(wantAuto=false,manual=false){
+  if(!runnable()||inFlight)return;
+  clearTimer();inFlight=true;if(manual){timedOut=false;notice=''}render();
+  try{const auth=wantAuto||!permissions||transportFailed||manual;
+   const tasks=[Promise.resolve().then(()=>updateStatus()),...(auth?['check','install'].map(method=>Promise.resolve().then(()=>updateAccess('ubus','nightfall.relay.update',method)).catch(()=>false)):[])];
+   const [s,checkAllowed,installAllowed]=await Promise.all(tasks);if(disposed)return;
+   if(auth)permissions={check:checkAllowed===true,install:installAllowed===true};if(!validUpdate(s))throw Error('format');reconcile(s,false)}
+  catch(_){if(disposed)return;transportFailed=true;if(pending)notice='Связь с сервисом временно недоступна; ожидаем подтверждение.';else{value=null;notice='Сервис обновлений недоступен. Проверьте права или воспользуйтесь ручным способом.'}}
+  finally{inFlight=false;if(!disposed){expired();render();if(wantAuto&&auto.checked&&allowed('check',true)&&!pending&&value.state!=='available'&&Date.now()-lastAttempt()>=updateEvery&&runnable())operation('check',null,true);else schedule()}}
+ }
+ async function operation(kind,selected,automatic=false){
+  if(!runnable()||inFlight||pending||!allowed(kind))return;
+  if(kind==='install'){
+   const now=signedOffer(value);if(!selected||!now||now.version!==selected.version||now.sha256!==selected.sha256){notice='Подписанное предложение изменилось. Проверьте его снова.';render();return}
+  } else attempted();
+  clearTimer();timedOut=false;pending={kind,version:selected&&selected.version,previousChecked:value.checked,start:performance.now(),limit:kind==='install'?180000:90000};notice='';inFlight=true;render();
+  try{const s=kind==='install'?await updateInstall(selected.version,selected.sha256):await updateCheck(automatic);if(disposed)return;
+   if(validUpdate(s))reconcile(s,true);else if(!s||s.accepted!==true)throw Error('format');
+  }catch(_){if(disposed)return;if(pending)pending.uncertain=true;transportFailed=true;notice='Команда не подтверждена; проверяем состояние сервиса. Не повторяйте установку до результата.'}
+  finally{inFlight=false;if(!disposed){expired();render();schedule()}}
+ }
+ function showConfirmation(){
+  if(!runnable()||pending||inFlight||!allowed('install'))return;const item=signedOffer(value);if(!item)return;
+  chosen=item;confirmation.replaceChildren(el('dl','nr-stats nr-modal-stats',[cell('Текущая версия',value.current),cell('Версия обновления',item.version)]),el('div','nr-update-hash',[el('span','nr-min','Подтверждённый SHA-256'),el('code','',item.sha256)]));
+  confirm.textContent='Установить '+item.version;dialog.showModal();cancel.focus();
+ }
+ close.onclick=cancel.onclick=()=>dialog.close();confirm.onclick=()=>{const item=chosen;dialog.close();operation('install',item)};
+ dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}if(e.key!=='Tab')return;const items=[close,cancel,confirm],i=items.indexOf(document.activeElement);e.preventDefault();items[(i<0?0:(i+(e.shiftKey?-1:1)+items.length)%items.length)].focus()},true);
+ dialog.addEventListener('close',()=>{chosen=null;if(!disposed&&(document.activeElement===document.body||dialog.contains(document.activeElement)))(install.disabled?refresh:install).focus()});
+ check.onclick=()=>operation('check');refresh.onclick=()=>poll(false,true);install.onclick=showConfirmation;
+ auto.onchange=()=>{try{localStorage.setItem(updateAutoKey,auto.checked?'1':'0')}catch(_){}schedule()};
+ render();return {body:card,start(){if(runnable())poll(true)},visibility(){clearTimer();if(runnable())poll(true)},dispose(){disposed=true;clearTimer();if(dialog.open)dialog.close()}};
+}
 // Decorate the existing Bootstrap brand only; native links and menu handlers stay intact.
 function shellBrand(){
  const header=document.querySelector('body > header'),brand=header&&header.querySelector(':scope > a.brand');
@@ -293,15 +418,15 @@ function setup(){
  const graph=chart(),[lk,lb]=block('Магистральная связь',null,'hero','Беспроводной канал до основного роутера','router'),[gr,gb]=block('Динамика соединения',null,'nr-graph','История uplink · до 60 минут','chart'),[nt,nb]=block('Локальная сеть',null,'nr-network','Адреса и мост LAN','network');
  const count=el('span','nr-chip','—'), wireless=wifiList(count,(key,b)=>modal.open(key,b));
  const wifiHead=el('div','nr-sectionhead',[heading('Wi-Fi и клиенты','Только станции, подключённые к этому ретранслятору','wifi'),count]);
- const quality=el('div','nr-quality-panel',linkDiag(null)),log=journal();gb.append(graph.body);const foot=el('span','','Опрос интерфейса только на открытой странице.');
+ const quality=el('div','nr-quality-panel',linkDiag(null)),log=journal(),updates=updater(root);gb.append(graph.body);const foot=el('span','','Опрос интерфейса только на открытой странице.');
  root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,retry])]),state,identityBox,metrics,lk,quality,gr,
  el('div','nr-wifi-section',[wifiHead,wireless.body]),log.body,
- el('div','nr-bottom',[nt,el('section','nr-card nr-links',[el('div','nr-head',heading('Управление','Штатные страницы LuCI','settings')),footerLinks,el('p','nr-note','Панель не изменяет настройки. Штатный обзор доступен всегда.')])]),
- el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α5')]));
+ el('div','nr-bottom',[nt,el('section','nr-card nr-links',[el('div','nr-head',heading('Управление','Штатные страницы LuCI','settings')),footerLinks,el('p','nr-note','Панель не изменяет настройки. Штатный обзор доступен всегда.')])]),updates.body,
+ el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α6')]));
  const modal=details(root);
  let prev=null,dead=false,busy=false,timer=null,gap=false,saved=null,historyAt=-Infinity,historyBusy=false,restoreBrand=()=>{};
- function dispose(){dead=true;restoreBrand();modal.dispose();clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',dispose);match.removeEventListener('change',theme);document.body.classList.remove('nr-overview-active')}
- function visibility(){root.classList.toggle('nr-page-hidden',document.hidden);clearTimeout(timer);gap=true;prev=null;if(!document.hidden)refresh()}
+ function dispose(){dead=true;restoreBrand();modal.dispose();updates.dispose();clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',dispose);match.removeEventListener('change',theme);document.body.classList.remove('nr-overview-active')}
+ function visibility(){updates.visibility();root.classList.toggle('nr-page-hidden',document.hidden);clearTimeout(timer);gap=true;prev=null;if(!document.hidden)refresh()}
  const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});window.addEventListener('pagehide',dispose);document.addEventListener('visibilitychange',visibility);
  function refreshHistory(){if(dead||document.hidden||historyBusy||performance.now()-historyAt<historyInterval)return;historyAt=performance.now();historyBusy=true;
   Promise.resolve().then(()=>readHistory()).then(historyData,()=>historyData(null)).then(h=>{if(dead||document.hidden||!root.isConnected)return;saved=h;graph.history(h);quality.replaceChildren(linkDiag(h));log.update(h,prev);wireless.diagnostics(h);modal.history(h)}).finally(()=>{historyBusy=false});
@@ -321,6 +446,6 @@ function setup(){
   foot.textContent='Обновлено '+clock.format(wall)+' · интервал 5 с';
  }catch(_){if(dead||document.hidden)return;clear();state.hidden=false;state.textContent='Снимок недоступен. Проверьте вход в LuCI и права чтения.';prev=null;gap=true;modal.update(null,Date.now(),true,true);graph.add({wall:Date.now(),id:null,signal:null,rx:null,tx:null,rxPhy:null,txPhy:null,gap:true});foot.textContent='Нет свежего снимка.'}
  finally{busy=false;retry.disabled=false;if(!dead&&!document.hidden)timer=setTimeout(refresh,ms)}}
- retry.onclick=refresh;requestAnimationFrame(()=>{if(!root.isConnected){dispose();return;}document.body.classList.add('nr-overview-active');restoreBrand=shellBrand();root.classList.toggle('nr-page-hidden',document.hidden);observer.observe(document.body,{childList:true,subtree:true});refresh()});return root;
+ retry.onclick=refresh;requestAnimationFrame(()=>{if(!root.isConnected){dispose();return;}document.body.classList.add('nr-overview-active');restoreBrand=shellBrand();root.classList.toggle('nr-page-hidden',document.hidden);observer.observe(document.body,{childList:true,subtree:true});updates.start();refresh()});return root;
 }
 return view.extend({handleSaveApply:null,handleSave:null,handleReset:null,render:setup});
