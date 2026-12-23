@@ -189,9 +189,38 @@ led_registered(){
  jsonfilter -s "$response" -e '@' >/dev/null 2>&1 || return 2
  [ -n "$(jsonfilter -s "$response" -e '@["nightfall-relay-leds"]' 2>/dev/null || :)" ]
 }
+# procd service delete requests termination, but the service instance may
+# remain listed until SIGTERM cleanup finishes. rc.common's stop can also
+# return nonzero for an already-inactive service. Verify quiescence rather
+# than treating either the exit status or one immediate query as definitive.
+led_process_active(){
+ [ -z "$ROOT" ] || return 1
+ for cf in /proc/[0-9]*/cmdline;do
+  [ -r "$cf" ] || continue
+  if tr '\000' '\n' 2>/dev/null <"$cf" | awk '
+   NR<=2&&$0=="/usr/libexec/nightfall-relay-leds"{helper=NR;next}
+   helper&&NR==helper+1&&($0=="status"||$0=="night"||$0=="restore"){readwrite=1}
+   END{exit !(helper&&!readwrite)}';then return 0;fi
+ done
+ return 1
+}
+led_quiet(){
+ if led_registered;then return 1;else x=$?;[ "$x" = 1 ] || return 2;fi
+ if led_process_active;then return 1;fi
+ return 0
+}
 led_stop(){
- if led_registered;then led_ctl stop || return 1;else x=$?;[ "$x" = 1 ] || return 1;fi
- if led_registered;then return 1;else x=$?;[ "$x" = 1 ];fi
+ stop_rc=0
+ if led_registered;then led_ctl stop || stop_rc=$?
+ else x=$?;[ "$x" = 1 ] || return 1;fi
+ # A stopped/absent service and no helper process are the success criteria.
+ # Bounded by 12 seconds; failure never authorizes forced kill or overwrite.
+ n=0
+ until led_quiet;do
+  n=$((n+1));[ "$n" -lt 12 ] || { printf 'Не подтверждена остановка LED после ожидания (stop rc=%s).\n' "$stop_rc" >&2;return 1; }
+  [ -n "$ROOT" ] || sleep 1
+ done
+ return 0
 }
 led_recover(){
  if [ -n "$ROOT" ];then led_ctl restore
@@ -199,19 +228,21 @@ led_recover(){
  else "$LED_HELPER" restore 9>&-;fi
 }
 led_start(){
- led_ctl start || return 1
+ # As with stop, the observable service state is the confirmation.
+ start_rc=0;led_ctl start || start_rc=$?
  n=0
  while [ "$n" -lt 6 ];do
   if led_ctl running >/dev/null 2>&1;then
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   if [ "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" != '0.1.0-alpha14' ];then return 0;fi
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
   n=$((n+1))
  done
+ printf 'Не подтверждён запуск LED (start rc=%s).\n' "$start_rc" >&2
  return 1
 }
 INSTALLED=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
@@ -247,7 +278,7 @@ if [ "$ACTION" = upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-3]|0.1.0-alpha14) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-5]) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -332,7 +363,7 @@ else
  fi
  if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-4]) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-5]) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -379,9 +410,14 @@ else
    done
   fi
   if led_ctl running >/dev/null 2>&1;then led_was_running=1;fi
-  led_stop || fail 'Не удалось остановить прежнюю индикацию.'
+  if ! led_stop;then
+   # It may have finished between the last check and return. If so, remember
+   # to restart the original running service on rollback; never start twice.
+   if led_quiet;then led_stopped=1;fi
+   fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
+  fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

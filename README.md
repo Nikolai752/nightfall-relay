@@ -5,7 +5,7 @@
 <h1 align="center">Nightfall Relay</h1>
 <p align="center"><b>Лёгкая панель управления Wi-Fi-ретранслятором и точкой доступа на OpenWrt.</b><br>Эстетика Windows 11 Fluent из Nightfall — с лёгкой диагностикой и часовой историей в RAM.</p>
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0--alpha14-7C9CFF?style=flat-square" alt="0.1.0-alpha14">
+  <img src="https://img.shields.io/badge/version-0.1.0--alpha15-7C9CFF?style=flat-square" alt="0.1.0-alpha15">
   <img src="https://img.shields.io/badge/OpenWrt-25.12.x-00B5E5?style=flat-square" alt="OpenWrt 25.12.x">
   <img src="https://img.shields.io/badge/LuCI-ucode-45B7A8?style=flat-square" alt="LuCI ucode">
   <img src="https://img.shields.io/badge/license-Apache%202.0-FFB86C?style=flat-square" alt="Apache 2.0">
@@ -13,7 +13,7 @@
 <p align="center"><a href="#возможности">Возможности</a> · <a href="#интерфейс">Интерфейс</a> · <a href="#установка">Установка</a> · <a href="#возврат-к-штатному-виду">Возврат</a> · <a href="#разработка-и-проверки">Разработка</a></p>
 
 > [!IMPORTANT]
-> **Первый prerelease-кандидат 0.1.0-alpha14.** Для Cudy RE3000 с OpenWrt 25.12.x и LuCI на ucode. На живом RE3000 подтверждена **alpha5**: служба стартовала, локальный RPC вернул `ok`, в RAM появились первые срезы. Alpha14 с проверкой подписанных обновлений проверена на стенде, но ещё не на физическом RE. Это приложение для ретранслятора, не прошивка и не замена Nightfall на основном роутере.
+> **Первый prerelease-кандидат 0.1.0-alpha15.** Для Cudy RE3000 с OpenWrt 25.12.x и LuCI на ucode. На живом RE3000 подтверждена **alpha5**: служба стартовала, локальный RPC вернул `ok`, в RAM появились первые срезы. Alpha15 с проверкой подписанных обновлений проверена на стенде, но ещё не на физическом RE. Это приложение для ретранслятора, не прошивка и не замена Nightfall на основном роутере.
 
 **[Полный справочник команд SSH, установки, диагностики, LED и обновлений](docs/COMMANDS.md)** · [Подписанные обновления](docs/UPDATES.md) · [История версий](CHANGELOG.md)
 
@@ -68,7 +68,7 @@ Nightfall Relay добавляет собственный обзор в **Ста
 
 ## Лёгкая архитектура
 
-| Параметр | Alpha14 (кандидат) |
+| Параметр | Alpha15 (кандидат) |
 | :--- | :--- |
 | Размер TAR | Около 100 КиБ для этой тестовой сборки. Точное число байт и SHA-256 относятся к конкретному архиву |
 | Установленные файлы | Около 188 КиБ логических данных (без необязательных системных утилит); расход NOR зависит от ФС |
@@ -102,11 +102,11 @@ Relay не перенастраивает сеть, firewall, DHCP или WDS и
 
 Возьмите тестовый архив у автора либо соберите его из этой ветки на компьютере (см. [раздел разработки](#разработка-и-проверки)). На данный момент README не обещает наличие опубликованного релиза.
 
-Для alpha14 имена файлов:
+Для alpha15 имена файлов:
 
 ```text
-nightfall-relay-0.1.0-alpha14.tar.gz
-nightfall-relay-0.1.0-alpha14.tar.gz.sha256
+nightfall-relay-0.1.0-alpha15.tar.gz
+nightfall-relay-0.1.0-alpha15.tar.gz.sha256
 ```
 
 Скопируйте оба файла в `/tmp` ретранслятора. Проверьте сумму по доверенному источнику. Учтите, что архив, собранный после правки документации, может иметь другую сумму — файл контрольной суммы должен относиться именно к полученному архиву.
@@ -115,9 +115,9 @@ nightfall-relay-0.1.0-alpha14.tar.gz.sha256
 
 ```sh
 cd /tmp &&
-sha256sum -c nightfall-relay-0.1.0-alpha14.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0-alpha14.tar.gz &&
-cd nightfall-relay-0.1.0-alpha14 &&
+sha256sum -c nightfall-relay-0.1.0-alpha15.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.0-alpha15.tar.gz &&
+cd nightfall-relay-0.1.0-alpha15 &&
 sh ./install.sh check &&
 sh ./install.sh install
 ```
@@ -136,15 +136,15 @@ ubus call nightfall.relay history '{}' | jsonfilter -e '@.state'
 
 Первые точки появятся после нескольких циклов, а часовой график заполнится постепенно. Полные снимки и история могут содержать имена, MAC, IP, SSID и события: обезличивайте вывод перед публикацией.
 
-### 3. Обновление с TAR alpha1–alpha13 до alpha14
+### 3. Обновление с TAR alpha1–alpha14 до alpha15
 
 Для прежней установки **именно через TAR Nightfall Relay**. На прежних сборках без подписанного обновлятора кнопки обновления ещё нет: сначала однократно выполните эту команду на RE3000, не на основном роутере.
 
 ```sh
 cd /tmp &&
-sha256sum -c nightfall-relay-0.1.0-alpha14.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0-alpha14.tar.gz &&
-cd nightfall-relay-0.1.0-alpha14 &&
+sha256sum -c nightfall-relay-0.1.0-alpha15.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.0-alpha15.tar.gz &&
+cd nightfall-relay-0.1.0-alpha15 &&
 sh ./install.sh upgrade
 ```
 
@@ -157,7 +157,7 @@ sh ./install.sh upgrade
 Если установлена штатная Bootstrap, зарегистрируйте тему и выберите `NightfallRelay` вручную в **Система → Система → Язык и стиль**:
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha14 &&
+cd /tmp/nightfall-relay-0.1.0-alpha15 &&
 sh ./install.sh register-theme
 ```
 
@@ -198,7 +198,7 @@ df -h /tmp /overlay
 ### Только исходный обзор, с сохранением отдельной панели
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha14 &&
+cd /tmp/nightfall-relay-0.1.0-alpha15 &&
 sh ./install.sh restore-overview
 ```
 
@@ -211,7 +211,7 @@ sh ./install.sh restore-overview
 3. Запустите:
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha14 &&
+cd /tmp/nightfall-relay-0.1.0-alpha15 &&
 sh ./install.sh remove
 ```
 
@@ -237,7 +237,7 @@ CHROMIUM=/path/to/chromium python3 -B tests/test_update_view.py
 - Production JS/CSS проверены в Chromium на ширинах 1280, 390 и 320 px в обеих палитрах.
 - Разбор локальных данных проверен на синтетических фикстурах BusyBox.
 - Проверены фильтры, страницы списка, окно клиента, неполные данные, переключение тем, состояние скрытой вкладки.
-- Установщик проверен в изолированном корне: установка, обновления alpha1–alpha13, отказы записи/старта службы/перечитывания RPC, откат, возврат маршрута и удаление.
+- Установщик проверен в изолированном корне: установка, переходы alpha1–5, наш alpha6, пользовательские alpha9/13 и прежний alpha14; для промежуточных версий сохранены точные манифесты; отказы записи/старта службы/перечитывания RPC, откат, возврат маршрута и удаление.
 - Проверены пределы временной истории, пропуски/перезапуск/переключение узла, фильтрация частных маршрутов, пассивный survey, журнал и штатное меню Bootstrap.
 - Первичный запуск alpha5 на RE3000 подтверждён; длительная работа, влияние на пропускную способность и все аппаратные сценарии ещё не подтверждены. Подробнее о сценариях и ограничениях — [TESTING.md](TESTING.md).
 - Изменения по версиям: [CHANGELOG.md](CHANGELOG.md).

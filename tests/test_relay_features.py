@@ -16,7 +16,7 @@ async def main():
    await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview');await pg.clock.install()
    await pg.evaluate('''([src,data])=>{
     window.m={data,hidden:false,calls:0,writes:[],allowed:false};Object.defineProperty(document,'hidden',{get:()=>m.hidden});window.visibility=h=>{m.hidden=h;document.dispatchEvent(new Event('visibilitychange'))};
-    const rpc={declare:s=>async(...args)=>{if(s.object==='session')return args[2]==='ledNight'&&m.allowed;if(s.object==='nightfall.relay.update')return {state:'unconfigured',current:'0.1.0-alpha14',configured:false,canUpdate:false,error:'key_missing'};
+    const rpc={declare:s=>async(...args)=>{if(s.object==='session')return args[2]==='ledNight'&&m.allowed;if(s.object==='nightfall.relay.update')return {state:'unconfigured',current:'0.1.0-alpha15',configured:false,canUpdate:false,error:'key_missing'};
      if(s.method==='ledNight'){m.writes.push(args);m.data.ledNight=args[0]==='off'?null:args.join(' ');return {ok:true}}
      if(s.method==='snapshot'){m.calls++;let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;d.links[0].rxBytes+=500000*m.calls;return d}
      return {version:1,state:'ok',now:Math.floor(Date.now()/1000),samples:[],radios:[],events:[]}}};

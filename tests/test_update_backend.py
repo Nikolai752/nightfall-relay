@@ -9,7 +9,7 @@ R=pathlib.Path(__file__).resolve().parents[1]
 F=pathlib.Path(sys.argv[1]).resolve(); L=F/'lib/ld-musl-x86_64.so.1'
 libs=str(F/'lib')+':'+str(F/'usr/lib')
 assert L.is_file() and (F/'usr/lib/ucode/fs.so').is_file(), 'usage: test_update_backend.py PATH_TO_OPENWRT_X86_ROOTFS'
-v0='0.1.0-alpha14';v1='0.1.0-alpha15'
+v0='0.1.0-alpha15';v1='0.1.0-alpha16'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as td:
  (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
  (future/'upgrade'/f'{v0}.sha256').write_text(''.join(f'{fh(x)}  {x.relative_to(R/"payload")}\n' for x in sorted((R/'payload').rglob('*')) if x.is_file()))
  ins=future/'install.sh'
- assert "0.1.0-alpha14" in ins.read_text()
+ assert "0.1.0-alpha15" in ins.read_text()
  run('sh','scripts/build.sh',cwd=future)
  archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz'
  priv=t/'fixture.sec';pub=t/'fixture.pub';run('usign','-G','-p',pub,'-s',priv,env=env);priv.chmod(0o600)

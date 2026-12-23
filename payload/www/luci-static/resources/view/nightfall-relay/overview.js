@@ -309,7 +309,7 @@ function details(root,renamed){
  return {open,update,poll,history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;if(dialog.open)dialog.close();selected=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.0-alpha14';
+const updaterVersion='0.1.0-alpha15';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 function signedOffer(s){return s&&s.state==='available'&&safeVersion(s.version)&&typeof s.sha256==='string'&&/^[a-fA-F0-9]{64}$/.test(s.sha256)?{version:s.version,sha256:s.sha256}:null}
@@ -502,7 +502,7 @@ function setup(){
  root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,privacy,retry])]),state,alerts,identityBox,metrics,lk,gr,
  el('div','nr-wifi-section',[wifiHead,wireless.body]),log.body,
  el('div','nr-bottom',[el('div','nr-stack',[leds,nt]),el('section','nr-card nr-links',[el('div','nr-head',heading('Управление','Штатные страницы LuCI','settings')),footerLinks,reportBox(),el('p','nr-note','Панель меняет на роутере только часы ночного режима светодиодов. Штатный обзор доступен всегда.')])]),
- updates.body,el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α14')]));
+ updates.body,el('p','nr-foot',[foot,el('span','','Nightfall Relay · 0.1.0 α15')]));
  const modal=details(root,()=>refresh());
  privacy.onclick=()=>{hidden=!hidden;store('hidden',hidden);privacy.setAttribute('aria-pressed',String(hidden));historyAt=-Infinity;graph.history(saved);quality.replaceChildren(linkDiag(saved));log.update(saved,prev);refresh()};
  let prev=null,dead=false,quick=true,busy=false,timer=null,gap=false,saved=null,historyAt=-Infinity,historyBusy=false,restoreBrand=()=>{};

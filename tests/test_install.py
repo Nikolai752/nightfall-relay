@@ -61,12 +61,21 @@ if kind=='history':
  elif cmd=='disable':s['enabled']=False;s['partial_enable']=False
  else:raise SystemExit(99)
 elif kind=='leds':
- if cmd in ('enabled','running','registered'):rc=0 if s.get('led_'+cmd,False) else 1
+ if cmd in ('enabled','running','registered'):
+  if cmd=='registered' and s.get('led_stop_ticks',0)>0:
+   # procd still lists an instance in the interval after stop() returns.
+   s['led_stop_ticks']-=1
+   if s['led_stop_ticks']==0:s['led_registered']=False;s['led_running']=False
+  rc=0 if s.get('led_'+cmd,False) else 1
  elif cmd=='restore':pass
  elif cmd=='start':
-  if not bad:s['led_running']=True;s['led_registered']=True
+  if not bad:s['led_running']=True;s['led_registered']=True;s['led_stop_ticks']=0
  elif cmd=='stop':
-  if not bad:s['led_running']=False;s['led_registered']=False
+  if not bad:
+   if s.get('led_async_stop',False):
+    s['led_stop_ticks']=3
+    rc=1 # rc.common can report failure even though the instance is terminating
+   else:s['led_running']=False;s['led_registered']=False;s['led_stop_ticks']=0
  elif cmd=='disable':s['led_enabled']=False
  else:raise SystemExit(99)
 elif kind=='update':
@@ -216,11 +225,13 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # The two known user fork artifacts and verified signed-updater alpha6.
- for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13','')]:
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14','')]:
   oldbase='nightfall-relay-'+prior
   oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
-  if prior.endswith('alpha6'):
-   oldsrc=d/'alpha6-source';oldsrc.mkdir();blob=subprocess.check_output(['git','archive','abf58884ad23ddb35b932a1406bd7b2a045099cf'],cwd=R)
+  if prior in ('0.1.0-alpha6','0.1.0-alpha14'):
+   oldsrc=d/(prior+'-source');oldsrc.mkdir()
+   ref='abf58884ad23ddb35b932a1406bd7b2a045099cf' if prior.endswith('alpha6') else 'b890f0bc54dea8e0724aa90975b6fe166b97b7a7'
+   blob=subprocess.check_output(['git','archive',ref],cwd=R)
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
    subprocess.run(['sh','scripts/build.sh'],cwd=oldsrc,check=True,capture_output=True)
    oldtar=oldsrc/'dist'/(oldbase+'.tar.gz')
@@ -232,8 +243,10 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   hist=history_dir/'samples.tsv';hist.write_text('preserve history')
   night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
   hasled=prior!='0.1.0-alpha6'
-  service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled)
+  service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled,led_async_stop=hasled)
   saved=snap()
+  if hasled:
+   fail_once('leds:stop');run('upgrade',False);assert saved==snap() and service_state()['led_running']
   fail_once('rpcd:restart');run('upgrade',False);assert saved==snap()
   if hasled:
    fail_once('leds:start');run('upgrade',False);assert saved==snap() and service_state()['led_running']
@@ -241,6 +254,12 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   assert service_state()['led_running']==hasled and service_state()['led_enabled']==hasled
   run('remove');assert not service_state()['led_running'] and night.read_text()=='23 7\n'
   night.unlink();assert before==snap()
+ # A previously enabled but explicitly stopped service must not be activated.
+ subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,capture_output=True,check=True)
+ service_change(led_running=False,led_registered=False,led_enabled=True,led_async_stop=True)
+ calls=len(service_state()['calls']);run('upgrade');st=service_state()
+ assert st['led_enabled'] and not st['led_running'] and 'leds:start' not in st['calls'][calls:]
+ run('remove');assert before==snap()
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()

@@ -55,4 +55,18 @@ case "$2" in sta-unused) echo 'Not connected.';;sta-wds) if [ -f "{t/'down'}" ];
  finally:p.terminate();p.communicate(timeout=5);assert p.returncode==0
  assert read('white:status','trigger')=='netdev' and read('green:lan','trigger')=='none [netdev] timer'
  run('night','off');assert status()==['','']
+ # The actual RE reported PHY trigger names: neither is unsupported. The
+ # static power LED's original brightness must restore after a night.
+ for lamp,trigger,brightness in [('red:wifi5','phy1tpt','0'),('white:wifi2','phy0tpt','0'),('white:wps','none','0'),('white:status','none','1')]:
+  (sys/lamp/'trigger').write_text('none ['+trigger+'] timer\n')
+  (sys/lamp/'brightness').write_text(brightness+'\n')
+ run('night','23','7');(t/'hour').write_text('00\n')
+ p=sp.Popen(['sh',src],env=env,stdout=sp.PIPE,stderr=sp.PIPE)
+ try:
+  expect('night');assert read('white:status')=='0';(t/'down').touch();expect('none');assert read('white:status')=='0'
+ finally:p.terminate();p.communicate(timeout=5);assert p.returncode==0
+ assert read('red:wifi5','trigger')=='phy1tpt' and read('white:wifi2','trigger')=='phy0tpt'
+ assert read('white:wps','trigger')=='none' and read('white:wps')=='0'
+ assert read('white:status','trigger')=='none' and read('white:status')=='1'
+ run('night','off')
  print('PASS: primary WDS selection, exclusive demo, midnight/persistence, night red on genuine loss with power off, day restoration, green untouched, unsupported config errors')
