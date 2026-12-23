@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title description">
+  <title id="title">Nightfall Relay</title>
+  <desc id="description">Nightfall Relay — a lightweight Fluent dashboard for OpenWrt repeaters and access points</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#081222"/>
+      <stop offset=".54" stop-color="#18314b"/>
+      <stop offset="1" stop-color="#243657"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".2" cy=".35" r=".8">
+      <stop stop-color="#284972" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#172336" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#8ec5ff"/>
+      <stop offset="1" stop-color="#66e5d6"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#2a435f"/>
+      <stop offset="1" stop-color="#17283c"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="1278" height="338" rx="26" fill="url(#background)" stroke="#4b627b"/>
+  <rect x="2" y="2" width="1276" height="336" rx="25" fill="url(#glow)"/>
+  <path d="M820 27h427M744 309h502M1094 27v282M1170 27v282" fill="none" stroke="#90b5d7" opacity=".09"/>
+  <rect x="58" y="59" width="86" height="86" rx="22" fill="#354f70" stroke="#577496"/>
+  <g fill="none" stroke="url(#stroke)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="79" y="104" width="44" height="17" rx="5"/>
+    <path d="M90 103V89m22 14V89M80 80q21-19 42 0M87 87q14-12 28 0M90 112h3m12 0h3"/>
+  </g>
+  <text x="168" y="97" fill="#eaf4ff" font-family="Segoe UI,system-ui,sans-serif" font-size="46" font-weight="700" letter-spacing="-1.9">Nightfall Relay</text>
+  <text x="170" y="129" fill="#9ecdfc" font-family="Segoe UI,system-ui,sans-serif" font-size="18" font-weight="600" letter-spacing="2">OPENWRT · FLUENT UI</text>
+  <text x="59" y="197" fill="#edf3fb" font-family="Segoe UI,system-ui,sans-serif" font-size="25" font-weight="600">A focused dashboard for Wi-Fi repeaters.</text>
+  <text x="60" y="231" fill="#acbfd3" font-family="Segoe UI,system-ui,sans-serif" font-size="19">WDS · radio status · local clients · system resources</text>
+  <g font-family="Segoe UI,system-ui,sans-serif" font-size="15" font-weight="600" fill="#dce8f8">
+    <rect x="59" y="271" width="138" height="32" rx="9" fill="#243d59" stroke="#4b6380"/><text x="74" y="292">OpenWrt LuCI</text>
+    <rect x="208" y="271" width="117" height="32" rx="9" fill="#243d59" stroke="#4b6380"/><text x="224" y="292">Local data</text>
+    <rect x="336" y="271" width="119" height="32" rx="9" fill="#243d59" stroke="#4b6380"/><text x="353" y="292">Lightweight</text>
+  </g>
+  <g transform="translate(707 69)">
+    <rect width="512" height="206" rx="22" fill="url(#card)" stroke="#4e6884"/>
+    <rect x="24" y="24" width="111" height="91" rx="13" fill="#20354b" stroke="#4b6785"/>
+    <rect x="377" y="24" width="111" height="91" rx="13" fill="#20354b" stroke="#4b6785"/>
+    <g fill="none" stroke="#9bc5f0" stroke-width="3" stroke-linecap="round">
+      <path d="M48 53q31-26 62 0M57 62q22-18 44 0M70 70q9-7 18 0"/><rect x="58" y="76" width="41" height="15" rx="4"/>
+      <path d="M401 53q31-26 62 0M410 62q22-18 44 0M423 70q9-7 18 0"/><rect x="411" y="76" width="41" height="15" rx="4"/>
+    </g>
+    <path d="M147 69h218" stroke="#6b9dcf" stroke-opacity=".4" stroke-width="3" stroke-linecap="round"/>
+    <path d="M175 69h158" stroke="url(#stroke)" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="175" cy="69" r="5" fill="#92c8ff"/><circle cx="333" cy="69" r="5" fill="#66e5d6"/>
+    <g fill="#c6d9ee" font-family="Segoe UI,system-ui,sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+      <text x="80" y="107">UPLINK</text><text x="432" y="107">RELAY</text><text x="256" y="53" fill="#9edffc">WDS LINK</text>
+    </g>
+    <g transform="translate(24 133)" fill="none" stroke-width="1">
+      <path d="M0 0H464M0 24H464M0 48H464" stroke="#a9c5e0" opacity=".13"/>
+      <path d="M0 41l28-15 26 6 25-8 32 4 25-15 28 9 25 6 30-7 15 13 32-19 32 8 26-11 24 6 27-9 24 14 29-8 36 4" stroke="#8ebdff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 48l31-5 27 3 28-7 30 8 25-4 24 5 31-9 27-2 26 7 28-5 29 6 24-3 32-7 23 5 26-1 35 6" stroke="#68dbcb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
