@@ -53,7 +53,7 @@ if [ "$ACTION" = upgrade ]; then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha1|0.1.0-alpha2) ;;
+  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -89,7 +89,7 @@ if [ "$ACTION" = check ] || [ "$ACTION" = install ] || [ "$ACTION" = upgrade ]; 
  for f in "$ROOT"/usr/share/luci/menu.d/*.json; do
   [ "$f" != "$STOCK" ] && [ "$f" != "$ROOT/$MENU" ] || continue
   [ -f "$f" ] || continue
-  [ -z "$(jsonfilter -i "$f" -e '@["admin/status/overview"]' -e '@["admin/status/overview-stock"]' 2>/dev/null || :)" ] || fail "Есть другое расширение обзора: $f"
+  [ -z "$(jsonfilter -i "$f" -e '@["admin/status/overview"]' 2>/dev/null || :)" ] || fail "Есть другое расширение обзора: $f"
  done
 fi
 if [ "$ACTION" = register-theme ]; then

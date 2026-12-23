@@ -15,6 +15,7 @@ function verify(condition,label){if(!condition)die('FAIL '+label)}
 let active = execute('test-session', { [group]: {read: ['nightfall.relay']} }, null);
 verify(index(active,"instantiateView('nightfall-relay/overview')") >= 0,'authorized dashboard');
 verify(index(active,'?stock=1') >= 0, 'native fallback link');
+verify(index(active,'Штатный обзор')>=0,'localized fallback label');
 verify(index(active,'<INCLUDE:admin_status/index>') < 0,'no duplicate stock view');
 for(let t in [execute('test-session', { [group]: {read: []} }, '1'), execute('test-session', {}, null), execute(null, { [group]: {read: []} }, null)]) {
  verify(index(t,'<INCLUDE:admin_status/index>')>=0,'native template fallback');

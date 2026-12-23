@@ -42,8 +42,8 @@ with tempfile.TemporaryDirectory() as td:
  install('check');install('install');after=tree()
  overview=children(after)['overview'];assert overview['action']['path']=='nightfall-relay/overview'
  assert overview['order']==node['order'] and overview['title']==node['title'] and overview['depends']==node['depends']
- assert children(after)['overview-stock']['action']['path']=='admin_status/index'
- assert children(after)['overview-stock']['depends']==node['depends']
+ assert 'overview-stock' not in children(after)
+ assert all(v.get('title')!='Standard overview' for v in children(after).values())
  # Removing only the new entry restores the complete stock tree (separate Relay panel stays).
  install('restore-overview');restored=tree();assert children(restored)['overview']==node
  assert not 'overview-stock' in children(restored);assert 'nightfall-relay' in children(restored)

@@ -9,19 +9,5 @@
         "luci-mod-status-index"
       ]
     }
-  },
-  "admin/status/overview-stock": {
-    "title": "Standard overview",
-    "order": 26,
-    "firstchild_ineligible": true,
-    "action": {
-      "type": "template",
-      "path": "admin_status/index"
-    },
-    "depends": {
-      "acl": [
-        "luci-mod-status-index"
-      ]
-    }
   }
 }

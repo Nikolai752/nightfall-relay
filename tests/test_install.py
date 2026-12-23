@@ -50,14 +50,14 @@ for i,a in enumerate(sys.argv):
  overlay=root/'usr/share/luci/menu.d/zz-nightfall-relay-overview.json';override=json.loads(overlay.read_text())
  assert override['admin/status/overview']['action']['path']=='nightfall-relay/overview'
  assert override['admin/status/overview']['depends']['acl']==native['admin/status/overview']['depends']['acl']
- assert override['admin/status/overview-stock']['action']['path']=='admin_status/index'
+ assert 'admin/status/overview-stock' not in override
  run('restore-overview');assert not overlay.exists();assert stock.read_bytes()==before[str(stock.relative_to(root))]
  run('install');assert installed==snap()
  m=root/'usr/share/nightfall-relay/.tar-managed';m.unlink();run('remove',False);assert rpc.exists();m.write_text('nightfall-relay-tar-v1\n')
  rpc.write_bytes(b'changed manually');run('remove',False);rpc.write_bytes(installed[str(rpc.relative_to(root))])
  run('remove');assert before==snap()
  # Real earlier release artifacts, direct upgrade, failed rename restores every prior byte.
- for prior in ('0.1.0-alpha1','0.1.0-alpha2'):
+ for prior in ('0.1.0-alpha1','0.1.0-alpha2','0.1.0-alpha3'):
   oldbase='nightfall-relay-'+prior
   oldtar=R/'dist'/(oldbase+'.tar.gz')
   if not oldtar.exists():continue
@@ -73,8 +73,8 @@ for i,a in enumerate(sys.argv):
   fake.unlink();failmark.unlink()
   run('upgrade');assert installed==snap()
   run('remove');assert before==snap()
- # Respect alpha2 deliberate restore-overview choice through update.
- oldbase='nightfall-relay-0.1.0-alpha2'
+ # Respect alpha3 deliberate restore-overview choice through update.
+ oldbase='nightfall-relay-0.1.0-alpha3'
  if (d/oldbase).exists():
   for action in ('install','restore-overview'):subprocess.run(['sh','install.sh',action],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
   run('upgrade');assert not overlay.exists();run('install');assert installed==snap();run('remove');assert before==snap()

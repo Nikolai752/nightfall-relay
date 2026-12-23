@@ -7,7 +7,7 @@ if (!allowed || http.formvalue('stock') == '1') {
 } else {
   include('header');
 %}
-  <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ _('Standard overview') }}</a></p>
+  <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ _('Штатный обзор') }}</a></p>
   <div id="view"><div class="spinning">{{ _('Loading view…') }}</div></div>
   <script>
     L.require('ui').then(function(ui) { ui.instantiateView('nightfall-relay/overview'); });
