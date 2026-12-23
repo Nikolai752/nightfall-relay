@@ -3,8 +3,8 @@
 # Explicit allowlist. No router config, firewall, services, radios or files belonging to other themes are removed.
 set -eu
 ACTION=${1:-check}
-[ "$#" -le 1 ] || { echo 'Usage: sh install.sh [check|install|register-theme|restore-overview|remove]'; exit 2; }
-case "$ACTION" in check|install|register-theme|restore-overview|remove) ;; *) echo 'Unknown action' >&2; exit 2;; esac
+[ "$#" -le 1 ] || { echo 'Usage: sh install.sh [check|install|upgrade|register-theme|restore-overview|remove]'; exit 2; }
+case "$ACTION" in check|install|upgrade|register-theme|restore-overview|remove) ;; *) echo 'Unknown action' >&2; exit 2;; esac
 BASE=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 ROOT=${RELAY_TEST_ROOT:-}
 fail(){ printf 'Остановка: %s\n' "$*" >&2; exit 1; }
@@ -17,7 +17,6 @@ FILES='usr/libexec/rpcd/nightfall.relay
 usr/share/nightfall-relay/LICENSE
 usr/share/nightfall-relay/NOTICE
 usr/share/nightfall-relay/NOTICE.upstream
-usr/share/nightfall-relay/VERSION
 usr/share/nightfall-relay/snapshot.awk
 usr/share/luci/menu.d/luci-app-nightfall-relay.json
 usr/share/ucode/luci/template/nightfall-relay/overview.ut
@@ -31,7 +30,8 @@ www/luci-static/nightfall-relay/mobile.css
 www/luci-static/nightfall-relay/logo.svg
 www/luci-static/nightfall-relay/logo_48.png
 www/luci-static/resources/view/nightfall-relay/overview.js
-usr/share/luci/menu.d/zz-nightfall-relay-overview.json'
+usr/share/luci/menu.d/zz-nightfall-relay-overview.json
+usr/share/nightfall-relay/VERSION'
 ( cd "$BASE/payload" && sha256sum -c "$BASE/SHA256SUMS" >/dev/null ) || fail 'Внутренняя контрольная сумма не совпала.'
 hash(){ sha256sum "$1" | awk '{print $1}'; }
 MANAGED="$ROOT/usr/share/nightfall-relay/.tar-managed"
@@ -48,17 +48,38 @@ if [ "$ACTION" = restore-overview ]; then
  echo 'Штатный маршрут Статус → Обзор восстановлен. Отдельная панель Nightfall Relay сохранена. Для возврата нового обзора: install.'
  exit 0
 fi
+OLD=''; OLDLIST=''; PRESERVE_STOCK=0
+if [ "$ACTION" = upgrade ]; then
+ [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
+ OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
+ case "$OLD" in
+  0.1.0-alpha1|0.1.0-alpha2) ;;
+  *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
+ esac
+ ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
+ OLDLIST="$BASE/upgrade/$OLD.sha256"
+ while read -r sum f; do
+  [ -n "$f" ] || fail 'Повреждён список файлов предыдущей версии.'
+  [ ! -L "$ROOT/$f" ] || fail "Символическая ссылка: /$f"
+  if [ "$f" = "$MENU" ] && [ ! -e "$ROOT/$f" ]; then PRESERVE_STOCK=1;continue;fi
+  [ -f "$ROOT/$f" ] && [ "$(hash "$ROOT/$f")" = "$sum" ] || fail "Файл старой версии отсутствует или изменён: /$f"
+ done < "$OLDLIST"
+fi
 # Do not operate through a file symlink or change peer packages. OpenWrt standard shared directories
 # may themselves be links (e.g. /var), but all destinations below are static /usr or /www paths.
 for f in $FILES; do
  [ ! -L "$ROOT/$f" ] || fail "Символическая ссылка: /$f"
  if [ -e "$ROOT/$f" ]; then
-   [ -f "$MANAGED" ] && [ -f "$ROOT/$f" ] && [ "$(hash "$ROOT/$f")" = "$(hash "$BASE/payload/$f")" ] || fail "Файл уже занят или изменён: /$f"
+   [ -f "$MANAGED" ] && [ -f "$ROOT/$f" ] || fail "Файл уже занят: /$f"
+   h=$(hash "$ROOT/$f")
+   if [ "$h" != "$(hash "$BASE/payload/$f")" ]; then
+    [ "$ACTION" = upgrade ] && [ "$h" = "$(awk -v d="$f" '$2==d {print $1;exit}' "$OLDLIST")" ] || fail "Файл уже занят или изменён: /$f"
+   fi
  fi
 done
 # The native overview itself is never overwritten. The late menu extension is supported only
 # against the stock entry and stock template we verified; refuse competing overview replacements.
-if [ "$ACTION" = check ] || [ "$ACTION" = install ]; then
+if [ "$ACTION" = check ] || [ "$ACTION" = install ] || [ "$ACTION" = upgrade ]; then
  command -v jsonfilter >/dev/null 2>&1 || fail 'Требуется штатный jsonfilter.'
  STOCK="$ROOT/usr/share/luci/menu.d/luci-mod-status.json"
  [ -f "$ROOT/usr/share/ucode/luci/template/admin_status/index.ut" ] && [ -f "$STOCK" ] || fail 'Штатный обзор не найден.'
@@ -104,18 +125,36 @@ else
   [ "$avail" -ge 512 ] || fail 'Оставьте не менее 512 КиБ свободного /overlay.'
  fi
  if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
- log=$(mktemp); current=''; ok=0
+ # Transaction log and backup exist only for this short installation. During upgrade,
+ # every replaced file has its original bytes saved in /tmp before atomic replacement.
+ stage=$(mktemp -d); log="$stage/log"; :>"$log"; current=''; ok=0
  cleanup(){
+  failure=0
   if [ "$ok" != 1 ]; then
-   while IFS= read -r made; do [ -z "$made" ] || rm -f "$ROOT/$made"; done < "$log"
+   while IFS= read -r made; do
+    [ -n "$made" ] || continue
+    dest="$ROOT/$made"
+    if [ -f "$stage/old/$made" ]; then
+      tmp=$(mktemp "${dest%/*}/.nr-rollback.XXXXXX") || { failure=1;continue; }
+      if ! cp -p "$stage/old/$made" "$tmp" || ! mv "$tmp" "$dest"; then rm -f "$tmp";failure=1;fi
+    else rm -f "$dest" || failure=1
+    fi
+   done < "$log"
+   [ "$failure" = 0 ] || echo "Откат потребует ручной проверки. Резервные файлы: $stage/old" >&2
   fi
   [ -z "$current" ] || rm -f "$current"
-  rm -f "$log"
+  [ "$failure" != 0 ] || rm -rf "$stage"
  }
  trap cleanup EXIT;trap 'exit 1' HUP INT TERM
  for f in $FILES; do
-   [ ! -f "$ROOT/$f" ] || continue
+   [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue
    dest="$ROOT/$f"; dir=${dest%/*}
+   if [ -f "$dest" ]; then
+     [ "$(hash "$dest")" != "$(hash "$BASE/payload/$f")" ] || continue
+     mkdir -p "$stage/old/${f%/*}"
+     cp -p "$dest" "$stage/old/$f"
+     [ "$(hash "$dest")" = "$(hash "$stage/old/$f")" ] || fail "Резервная копия не совпала: /$f"
+   fi
    mkdir -p "$dir"
    current=$(mktemp "$dir/.nr-file.XXXXXX")
    cp "$BASE/payload/$f" "$current"
@@ -134,4 +173,4 @@ if [ -z "$ROOT" ]; then
    echo 'Файловая операция завершена. LuCI не перечитал RPC; проверьте /etc/init.d/rpcd restart.' >&2;exit 1
  fi
 fi
-case "$ACTION" in install) echo 'Установлено. Войдите в LuCI заново: Статус → Обзор (полная новая страница). Штатный обзор доступен по ссылке. Активная тема и сеть не изменены.';; remove) echo 'Nightfall Relay удалён. Сетевые настройки не менялись.';; esac
+case "$ACTION" in install|upgrade) if [ "$PRESERVE_STOCK" = 1 ]; then echo 'Обновлено: сохранён штатный обзор. Новая панель: Статус → Nightfall Relay.'; else echo 'Установлено. Войдите в LuCI заново: Статус → Обзор (полная новая страница). Штатный обзор доступен по ссылке. Активная тема и сеть не изменены.'; fi;; remove) echo 'Nightfall Relay удалён. Сетевые настройки не менялись.';; esac

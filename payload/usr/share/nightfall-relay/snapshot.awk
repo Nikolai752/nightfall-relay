@@ -29,11 +29,13 @@ function parse_dev(    cmd,l,a,d,n,p,ssid,parts){
     else if(a[1]=="addr")own[d]=mac(a[2])
   } iwok=(close(cmd)==0)
 }
-function leases_read(    f,s,a,m,lines,r,key){
+function ipv4(v,    a,i){if(split(v,a,".")!=4)return "";for(i=1;i<=4;i++)if(a[i]!~/^[0-9]+$/||a[i]+0>255)return "";return v}
+function leases_read(    f,s,a,m,lines,r,key,ip){
   f=sysroot "/tmp/dhcp.leases"
   while((r=getline s < f)>0 && ++lines<=4096){fields(s,a);m=mac(a[2]);
     if(m && a[1]~/^[0-9]+$/ && (a[1]==0 || a[1]+0>epoch)){
       key=m "|" a[3];if(!(key in leaseSeen)){leaseSeen[key]=1;leaseCount++}
+      ip=ipv4(a[3]);if(ip){if(m in leaseIP && leaseIP[m]!=ip)ipAmb[m]=1;else leaseIP[m]=ip;if(ip in ipOwner && ipOwner[ip]!=m)ownerAmb[ip]=1;else ipOwner[ip]=m}
       if(a[4]=="" || a[4]=="*")continue;
       if(m in known && known[m]!=a[4])amb[m]=1; else known[m]=substr(a[4],1,100)
     }
@@ -57,7 +59,7 @@ function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
   }
   return "{\"ifname\":"q(d)",\"four\":"(four[d]=="on"?"true":four[d]=="off"?"false":"null")",\"status\":"q(!ok?"unknown":b?"up":"down")",\"bssid\":"str(b)",\"ssid\":"str(lssid)",\"channel\":"num(chan[d])",\"mhz\":"num(hz)",\"width\":"num(wid[d])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"countnum(rb)",\"txBytes\":"countnum(tb)",\"seconds\":"num(secs)"}"
 }
-function client(m,sg,rx,tx,secs){return "{\"mac\":"q(m)",\"name\":"str(m in amb?"":known[m])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"seconds\":"num(secs)"}"}
+function client(m,sg,rx,tx,secs){return "{\"mac\":"q(m)",\"name\":"str(m in amb?"":known[m])",\"ip\":"str(m in ipAmb || leaseIP[m] in ownerAmb?"":leaseIP[m])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"seconds\":"num(secs)"}"}
 function access(d,    cmd,s,a,grp,rows,m,sg,rx,tx,secs,n,ok,capped){
   cmd="iw dev "d" station dump 2>/dev/null";while((cmd|getline s)>0){fields(s,a)
     if(a[1]=="Station"){if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs));else capped=1}

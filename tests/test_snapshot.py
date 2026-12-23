@@ -102,6 +102,7 @@ if __name__=='__main__':
   assert link['four'] and link['status']=='up' and link['bssid']==B and link['mhz']==5180 and link['width']==80 and link['seconds']==123
   assert link['rxBytes']==3257843399 and link['txBytes']==4287925561 and link['rxPhy']==577.6
   assert ap['ssid']=='Research <Lab> "B"' and c['name']=='lab-tablet' and c['mac']==M and c['signal']==-60 and c['seconds']==732
+  assert c['ip']=='192.0.2.7'
   assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
   assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
   assert s['firmware']=='25.12.7' and s['kernel']=='6.12.122' and s['hostname']=='re-lab'
@@ -112,7 +113,8 @@ if __name__=='__main__':
   put('tmp/dhcp.leases',f'{epoch-1} {M} 192.0.2.7 old-name *\n')
   assert run(p)['aps'][0]['clients'][0]['name'] is None
   put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {M} 192.0.2.8 two *\n')
-  assert run(p)['aps'][0]['clients'][0]['name'] is None
+  assert run(p)['aps'][0]['clients'][0]['name'] is None and run(p)['aps'][0]['clients'][0]['ip'] is None
+  put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {B} 192.0.2.7 two *\n');assert run(p)['aps'][0]['clients'][0]['ip'] is None
   put('bin/i-link','Not connected.\n')
   l=run(p)['links'][0]; assert l['status']=='down' and l['signal'] is None and l['seconds'] is None
   put('bin/i-dev',radio.replace('4addr: on','4addr: off'));assert run(p)['links'][0]['four']==False

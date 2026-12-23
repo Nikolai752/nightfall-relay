@@ -5,6 +5,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
 cp install.sh README.md "$out/$base/"
+cp -R upgrade "$out/$base/"; (cd "$out/$base/upgrade"; sha256sum *.sha256 > ../UPGRADE-SHA256SUMS)
 (cd "$out/$base/payload"; find . -type f | LC_ALL=C sort | xargs sha256sum > ../SHA256SUMS)
 chmod 755 "$out/$base/payload/usr/libexec/rpcd/nightfall.relay"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$out" -cf - "$base" | gzip -n -9 > "dist/$base.tar.gz"

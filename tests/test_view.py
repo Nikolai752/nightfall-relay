@@ -20,14 +20,30 @@ async def main():
    await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview')
    await pg.evaluate('(Data)=>{window.data=Data;window.calls=0;window.fail=false}',s)
    await pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>{if(spec.object!=='nightfall.relay'||spec.method!=='snapshot')throw Error('wrong RPC');return async()=>{window.calls++;if(window.fail)throw Error('RPC denied');return structuredClone(window.data)}}},{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n}); document.querySelector('#target').append(v.render());}''',view)
-   await pg.get_by_text('Обновлено',exact=False).wait_for();assert await pg.get_by_text('OpenWrt 25.12.7',exact=True).count()==1;assert await pg.get_by_text('192.0.2.2/24',exact=True).count()==1;assert await pg.get_by_text('Отключён в LAN',exact=True).count()==1;assert await pg.get_by_text('Локальные IPv4-аренды',exact=True).count()==0;assert await pg.get_by_role('link',name='Штатный обзор').get_attribute('href')=='/cgi-bin/luci/admin/status/overview?stock=1';assert await pg.locator('.nr').get_attribute('data-theme')==mode
+   await pg.get_by_text('Обновлено',exact=False).wait_for();assert await pg.get_by_text('OpenWrt 25.12.7',exact=True).count()==1;assert await pg.get_by_text('192.0.2.2/24',exact=True).count()==2;assert await pg.get_by_text('Отключён в LAN',exact=True).count()==1;assert await pg.get_by_text('Локальные IPv4-аренды',exact=True).count()==0;assert await pg.get_by_role('link',name='Штатный обзор').get_attribute('href')=='/cgi-bin/luci/admin/status/overview?stock=1';assert await pg.locator('.nr').get_attribute('data-theme')==mode
    assert await pg.get_by_text('<b>Lab tablet</b>',exact=True).count()==1
    assert await pg.locator('.nr-row b').count()==0
    assert await pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
    await pg.evaluate('''()=>{data.system.uptime+=5;data.system.cpuTotal+=200;data.system.cpuIdle+=80;data.links[0].rxBytes+=500000;data.links[0].txBytes+=50000;}''')
    await pg.get_by_role('button',name='Обновить').click();await pg.get_by_text('60 %',exact=True).wait_for()
    await pg.get_by_role('combobox',name='Показатель графика').select_option('rx');await pg.get_by_text('0,8 Мбит/с',exact=False).wait_for()
-   await pg.locator('.nr-plot').focus();await pg.keyboard.press('ArrowLeft');await pg.keyboard.press('End');
+   await pg.locator('.nr-graph .nr-plot').focus();await pg.keyboard.press('ArrowLeft');await pg.keyboard.press('End');
+   await pg.get_by_role('combobox',name='Показатель графика',exact=True).select_option('phy')
+   assert await pg.locator('.nr-graph .nr-legend-entry').count()==2
+   await pg.get_by_role('button',name='Подробнее: <b>Lab tablet</b>',exact=True).click()
+   await pg.get_by_role('dialog').wait_for()
+   assert await pg.get_by_role('dialog').get_by_text('192.0.2.7',exact=True).count()==1
+   assert await pg.get_by_role('button',name='Закрыть окно').is_visible()
+   assert await pg.evaluate("document.activeElement.getAttribute('aria-label')=='Закрыть окно'")
+   for _ in range(5): await pg.keyboard.press('Tab');assert await pg.evaluate("document.activeElement.closest('dialog')!==null")
+   await pg.get_by_role('combobox',name='Показатель графика клиента').select_option('phy')
+   assert await pg.get_by_role('dialog').locator('.nr-legend-entry').count()==2
+   if os.environ.get('RELAY_SHOTS') and viewport[0] in (1280,390):
+    await pg.screenshot(path=str(pathlib.Path(os.environ['RELAY_SHOTS'])/('modal-'+str(viewport[0])+'-'+mode+'.png')))
+   await pg.keyboard.press('Escape');await pg.get_by_role('dialog').wait_for(state='hidden')
+   await pg.get_by_role('button',name='Подробнее',exact=True).click();await pg.get_by_role('dialog').wait_for()
+   assert await pg.get_by_role('dialog').get_by_text('BSSID',exact=True).count()==1
+   await pg.get_by_role('button',name='Закрыть окно').click();await pg.get_by_role('dialog').wait_for(state='hidden')
    if os.environ.get('RELAY_SHOTS') and viewport[0] in (1280,390):
     await pg.screenshot(path=str(pathlib.Path(os.environ['RELAY_SHOTS'])/('repeater-'+str(viewport[0])+'-'+mode+'.png')),full_page=True)
    await pg.get_by_role('combobox',name='Оформление страницы').select_option('light' if mode=='dark' else 'dark')

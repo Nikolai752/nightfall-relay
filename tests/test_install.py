@@ -56,6 +56,28 @@ for i,a in enumerate(sys.argv):
  m=root/'usr/share/nightfall-relay/.tar-managed';m.unlink();run('remove',False);assert rpc.exists();m.write_text('nightfall-relay-tar-v1\n')
  rpc.write_bytes(b'changed manually');run('remove',False);rpc.write_bytes(installed[str(rpc.relative_to(root))])
  run('remove');assert before==snap()
+ # Real earlier release artifacts, direct upgrade, failed rename restores every prior byte.
+ for prior in ('0.1.0-alpha1','0.1.0-alpha2'):
+  oldbase='nightfall-relay-'+prior
+  oldtar=R/'dist'/(oldbase+'.tar.gz')
+  if not oldtar.exists():continue
+  with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
+  subprocess.run(['sh','install.sh','install'],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
+  prior_state=snap()
+  # A non-owned modified previous file must block upgrade with no changes.
+  csspath=root/'www/luci-static/nightfall-relay/dashboard.css';original=csspath.read_bytes()
+  csspath.write_bytes(original+b'/* local edit */');edited=snap();run('upgrade',False);assert edited==snap();csspath.write_bytes(original)
+  # Fail exactly once after several files are already replaced. The trap must restore bytes.
+  fake=bin/'mv';failmark=d/'failed-once';fake.write_text('#!/bin/sh\ncase "$2" in */www/luci-static/nightfall-relay/dashboard.css) if [ ! -e "'+str(failmark)+'" ]; then touch "'+str(failmark)+'";exit 1;fi;;esac\nexec /bin/mv "$@"\n');fake.chmod(0o755)
+  run('upgrade',False);assert failmark.exists();assert snap()==prior_state
+  fake.unlink();failmark.unlink()
+  run('upgrade');assert installed==snap()
+  run('remove');assert before==snap()
+ # Respect alpha2 deliberate restore-overview choice through update.
+ oldbase='nightfall-relay-0.1.0-alpha2'
+ if (d/oldbase).exists():
+  for action in ('install','restore-overview'):subprocess.run(['sh','install.sh',action],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
+  run('upgrade');assert not overlay.exists();run('install');assert installed==snap();run('remove');assert before==snap()
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()
