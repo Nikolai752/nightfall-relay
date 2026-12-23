@@ -31,7 +31,7 @@
   <text x="168" y="97" fill="#eaf4ff" font-family="Segoe UI,system-ui,sans-serif" font-size="46" font-weight="700" letter-spacing="-1.9">Nightfall Relay</text>
   <text x="170" y="129" fill="#9ecdfc" font-family="Segoe UI,system-ui,sans-serif" font-size="18" font-weight="600" letter-spacing="2">OPENWRT · FLUENT UI</text>
   <text x="59" y="197" fill="#edf3fb" font-family="Segoe UI,system-ui,sans-serif" font-size="25" font-weight="600">A focused dashboard for Wi-Fi repeaters.</text>
-  <text x="60" y="231" fill="#acbfd3" font-family="Segoe UI,system-ui,sans-serif" font-size="19">WDS · radio status · local clients · system resources</text>
+  <text x="60" y="231" fill="#acbfd3" font-family="Segoe UI,system-ui,sans-serif" font-size="19">WDS · hour history · local clients · diagnostics</text>
   <g font-family="Segoe UI,system-ui,sans-serif" font-size="15" font-weight="600" fill="#dce8f8">
     <rect x="59" y="271" width="138" height="32" rx="9" fill="#243d59" stroke="#4b6380"/><text x="74" y="292">OpenWrt LuCI</text>
     <rect x="208" y="271" width="117" height="32" rx="9" fill="#243d59" stroke="#4b6380"/><text x="224" y="292">Local data</text>

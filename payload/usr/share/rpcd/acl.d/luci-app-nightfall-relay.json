@@ -4,7 +4,7 @@
     "read": {
       "ubus": {
         "nightfall.relay": [
-          "snapshot"
+          "snapshot", "history", "clientHistory"
         ]
       }
     }

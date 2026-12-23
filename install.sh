@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Explicit allowlist. No router config, firewall, services, radios or files belonging to other themes are removed.
+# Explicit allowlist. No network settings, radios, peer services or files belonging to other themes are removed.
 set -eu
 ACTION=${1:-check}
 [ "$#" -le 1 ] || { echo 'Usage: sh install.sh [check|install|upgrade|register-theme|restore-overview|remove]'; exit 2; }
@@ -14,6 +14,10 @@ if [ -z "$ROOT" ]; then
   [ "$(id -u)" -eq 0 ] || fail 'Требуется root.'
 fi
 FILES='usr/libexec/rpcd/nightfall.relay
+usr/libexec/nightfall-relay-sampler
+usr/libexec/nightfall-relay-history
+usr/share/nightfall-relay/history.awk
+etc/init.d/nightfall-relay-history
 usr/share/nightfall-relay/LICENSE
 usr/share/nightfall-relay/NOTICE
 usr/share/nightfall-relay/NOTICE.upstream
@@ -38,6 +42,79 @@ MANAGED="$ROOT/usr/share/nightfall-relay/.tar-managed"
 if [ -L "$MANAGED" ] || { [ -e "$MANAGED" ] && [ "$(cat "$MANAGED")" != "nightfall-relay-tar-v1" ]; }; then fail "Неизвестный владелец файлов"; fi
 REG='/luci-static/nightfall-relay'
 MENU=usr/share/luci/menu.d/zz-nightfall-relay-overview.json
+SERVICE="$ROOT/etc/init.d/nightfall-relay-history"
+VOL="$ROOT/tmp/nightfall-relay-history"
+TEST_HOOK="$ROOT/.relay-test-service"
+# A fixture hook is available only under an explicitly isolated test root.
+# No user-supplied command or caller arguments are passed to the live init scripts.
+lifecycle=0
+if [ -z "$ROOT" ] || [ -x "$TEST_HOOK" ]; then lifecycle=1; fi
+history_ctl(){
+ if [ -z "$ROOT" ]; then "$SERVICE" "$@"; else "$TEST_HOOK" history "$@"; fi
+}
+rpc_restart(){
+ if [ -z "$ROOT" ]; then /etc/init.d/rpcd restart; else "$TEST_HOOK" rpcd restart; fi
+}
+volatile_validate(){
+ [ ! -L "$VOL" ] || return 1
+ [ -e "$VOL" ] || return 0
+ [ -d "$VOL" ] || return 1
+ LC_ALL=C ls -ldn "$VOL" | awk -v uid="$(id -u)" '$1=="drwx------" && $3==uid {ok=1} END{exit !ok}' || return 1
+ for f in "$VOL"/samples.tsv "$VOL"/.sample.* "$VOL"/.raw.*; do
+  [ ! -L "$f" ] || return 1
+  [ ! -e "$f" ] || [ -f "$f" ] || return 1
+ done
+}
+volatile_cleanup(){
+ volatile_validate || return 1
+ [ -d "$VOL" ] || return 0
+ for f in "$VOL"/samples.tsv "$VOL"/.sample.* "$VOL"/.raw.*; do
+  [ ! -e "$f" ] || rm -f "$f" || return 1
+ done
+ # Leave unrelated files untouched.
+ rmdir "$VOL" 2>/dev/null || echo 'В /tmp оставлены неизвестные файлы; история Relay удалена.' >&2
+}
+history_registered(){
+ # procd can hold a respawn-pending instance with running=false; check registration,
+ # not just the running flag, before removing files.
+ if [ -n "$ROOT" ]; then history_ctl registered;return $?;fi
+ status=$(ubus call service list '{"name":"nightfall-relay-history"}' 2>/dev/null) || return 2
+ jsonfilter -s "$status" -e '@' >/dev/null 2>&1 || return 2
+ [ -n "$(jsonfilter -s "$status" -e '@["nightfall-relay-history"]' 2>/dev/null || :)" ]
+}
+history_stop_disable(){
+ [ "$lifecycle" = 1 ] || return 0
+ [ -x "$SERVICE" ] || return 1
+ failed=0
+ if history_registered; then
+  history_ctl stop || failed=1
+ else
+  reg=$?; [ "$reg" = 1 ] || failed=1
+ fi
+ # Always disable, including an enable operation that created only one boot link.
+ history_ctl disable || failed=1
+ if history_registered; then failed=1; else reg=$?; [ "$reg" = 1 ] || failed=1; fi
+ if history_ctl running >/dev/null 2>&1 || history_ctl enabled >/dev/null 2>&1; then failed=1; fi
+ if [ -z "$ROOT" ]; then
+  for link in /etc/rc.d/[SK]??nightfall-relay-history; do
+   [ ! -e "$link" ] && [ ! -L "$link" ] || failed=1
+  done
+ fi
+ [ "$failed" = 0 ]
+}
+history_start_enable(){
+ history_ctl enable && history_ctl enabled || return 1
+ # The service belongs solely to this package. A reinstall never creates a second process.
+ if ! history_ctl running >/dev/null 2>&1; then history_ctl start || return 1; fi
+ n=0
+ while [ "$n" -lt 5 ]; do
+  history_ctl running >/dev/null 2>&1 && return 0
+  [ -n "$ROOT" ] || sleep 1
+  n=$((n+1))
+ done
+ return 1
+}
+INSTALLED=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
 if [ "$ACTION" = restore-overview ]; then
  [ -f "$MANAGED" ] || fail 'Панель не установлена.'
  [ ! -L "$ROOT/$MENU" ] || fail "Символическая ссылка: /$MENU"
@@ -53,7 +130,7 @@ if [ "$ACTION" = upgrade ]; then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3) ;;
+  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3|0.1.0-alpha4) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -106,13 +183,19 @@ if [ "$ACTION" = register-theme ]; then
  echo 'NightfallRelay добавлена в список оформления. Активная тема не изменена.'; exit 0
 fi
 if [ "$ACTION" = remove ]; then
+ [ -f "$MANAGED" ] || fail 'Панель не установлена.'
+ volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не удалено.'
  if [ -z "$ROOT" ]; then
   [ "$(uci -q get luci.main.mediaurlbase || :)" != "$REG" ] || fail 'Сначала выберите другую активную тему LuCI (например Bootstrap).'
   old=$(uci -q get luci.themes.NightfallRelay || :)
   if [ "$old" = "$REG" ]; then
    [ -z "$(uci -q changes luci)" ] || fail 'Сначала завершите изменения LuCI.'
-   uci delete luci.themes.NightfallRelay; uci commit luci
   fi
+ fi
+ history_stop_disable || fail 'Не удалось остановить или отключить историю Relay. Файлы сохранены.'
+ volatile_cleanup || fail 'Не удалось безопасно удалить временную историю Relay. Файлы пакета сохранены.'
+ if [ -z "$ROOT" ] && [ "$old" = "$REG" ]; then
+  uci delete luci.themes.NightfallRelay; uci commit luci
  fi
  [ ! -f "$ROOT/$MENU" ] || rm "$ROOT/$MENU"
  for f in $FILES; do [ ! -f "$ROOT/$f" ] || rm "$ROOT/$f"; done
@@ -125,25 +208,40 @@ else
   [ "$avail" -ge 512 ] || fail 'Оставьте не менее 512 КиБ свободного /overlay.'
  fi
  if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
+ NEW_SERVICE=0
+ if [ "$INSTALLED" != '0.1.0-alpha5' ]; then
+  NEW_SERVICE=1
+  volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
+ fi
  # Transaction log and backup exist only for this short installation. During upgrade,
  # every replaced file has its original bytes saved in /tmp before atomic replacement.
- stage=$(mktemp -d); log="$stage/log"; :>"$log"; current=''; ok=0
+ stage=$(mktemp -d); log="$stage/log"; :>"$log"; current=''; ok=0; activation_attempted=0; rpc_attempted=0
  cleanup(){
-  failure=0
+  rc=$?; trap - EXIT; failure=0; can_restore=1
   if [ "$ok" != 1 ]; then
-   while IFS= read -r made; do
-    [ -n "$made" ] || continue
-    dest="$ROOT/$made"
-    if [ -f "$stage/old/$made" ]; then
-      tmp=$(mktemp "${dest%/*}/.nr-rollback.XXXXXX") || { failure=1;continue; }
-      if ! cp -p "$stage/old/$made" "$tmp" || ! mv "$tmp" "$dest"; then rm -f "$tmp";failure=1;fi
-    else rm -f "$dest" || failure=1
-    fi
-   done < "$log"
+   # Stop/disable the newly introduced service before swapping its executable files back.
+   if [ "$activation_attempted" = 1 ]; then
+    history_stop_disable || { failure=1; can_restore=0; echo 'Остановить новую службу не удалось; установленные файлы оставлены, резервные копии сохранены.' >&2; }
+    if [ "$can_restore" = 1 ]; then volatile_cleanup || failure=1; fi
+   fi
+   if [ "$can_restore" = 1 ]; then
+    while IFS= read -r made; do
+     [ -n "$made" ] || continue
+     dest="$ROOT/$made"
+     if [ -f "$stage/old/$made" ]; then
+       tmp=$(mktemp "${dest%/*}/.nr-rollback.XXXXXX") || { failure=1;continue; }
+       if ! cp -p "$stage/old/$made" "$tmp" || ! mv "$tmp" "$dest"; then rm -f "$tmp";failure=1;fi
+     else rm -f "$dest" || failure=1
+     fi
+    done < "$log"
+    if [ "$rpc_attempted" = 1 ]; then rpc_restart || { failure=1; echo 'Восстановленные файлы RPC не удалось перечитать; проверьте /etc/init.d/rpcd restart.' >&2; }; fi
+   fi
    [ "$failure" = 0 ] || echo "Откат потребует ручной проверки. Резервные файлы: $stage/old" >&2
   fi
   [ -z "$current" ] || rm -f "$current"
   [ "$failure" != 0 ] || rm -rf "$stage"
+  [ "$failure" = 0 ] || rc=1
+  exit "$rc"
  }
  trap cleanup EXIT;trap 'exit 1' HUP INT TERM
  for f in $FILES; do
@@ -158,19 +256,25 @@ else
    mkdir -p "$dir"
    current=$(mktemp "$dir/.nr-file.XXXXXX")
    cp "$BASE/payload/$f" "$current"
-   case "$f" in usr/libexec/rpcd/nightfall.relay) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
+   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
    [ "$(hash "$BASE/payload/$f")" = "$(hash "$current")" ] || fail "Повреждён /$f"
    printf '%s\n' "$f" >> "$log"
    mv "$current" "$dest";current=''
  done
  if [ ! -f "$MANAGED" ]; then
-  current=$(mktemp "$ROOT/usr/share/nightfall-relay/.nr-file.XXXXXX"); printf "%s\n" nightfall-relay-tar-v1 > "$current"; chmod 0644 "$current"; mv "$current" "$MANAGED"; current='';
+  current=$(mktemp "$ROOT/usr/share/nightfall-relay/.nr-file.XXXXXX"); printf "%s\n" nightfall-relay-tar-v1 > "$current"; chmod 0644 "$current"; printf '%s\n' usr/share/nightfall-relay/.tar-managed >> "$log"; mv "$current" "$MANAGED"; current='';
+ fi
+ if [ "$lifecycle" = 1 ]; then
+  if [ "$NEW_SERVICE" = 1 ]; then
+   activation_attempted=1
+   history_start_enable || fail 'Не удалось включить/запустить временную историю Relay; выполняется откат.'
+  fi
+  rpc_attempted=1
+  rpc_restart || fail 'LuCI не перечитал RPC; выполняется откат.'
  fi
  ok=1
 fi
-if [ -z "$ROOT" ]; then
- if ! /etc/init.d/rpcd restart; then
-   echo 'Файловая операция завершена. LuCI не перечитал RPC; проверьте /etc/init.d/rpcd restart.' >&2;exit 1
- fi
+if [ "$ACTION" = remove ] && [ "$lifecycle" = 1 ]; then
+ rpc_restart || fail 'Файлы удалены. Не удалось перечитать RPC; проверьте /etc/init.d/rpcd restart.'
 fi
 case "$ACTION" in install|upgrade) if [ "$PRESERVE_STOCK" = 1 ]; then echo 'Обновлено: сохранён штатный обзор. Новая панель: Статус → Nightfall Relay.'; else echo 'Установлено. Войдите в LuCI заново: Статус → Обзор (полная новая страница). Штатный обзор доступен по ссылке. Активная тема и сеть не изменены.'; fi;; remove) echo 'Nightfall Relay удалён. Сетевые настройки не менялись.';; esac
