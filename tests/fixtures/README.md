@@ -1,0 +1,10 @@
+Exact user-provided source-only TAR fixtures for migration tests. These are historical experimental releases, not runtime backups, credentials, or firmware. Independently verified SHA-256:
+- alpha9: b1b3107971bc794a495ca8476d87d1a98acb488a4d1c7c9d3d3d736e6b4d4983
+- alpha13: 4606d02f56ab757ba5f64a0b6edb49c397fddcd85f19cfe220accabe2dda6114
+
+The alternative signed-update alpha6 is reconstructed from exact commit abf58884ad23ddb35b932a1406bd7b2a045099cf; alpha5 from bb0f4c0. The fork alpha6/7/8/10/11/12 are represented by historical full-file manifests supplied with alpha13, but their independent archives were not available here.
+
+- alpha1: 7e67c522c203207d4c197be089cceb4147d5e01e14fb630bda1f872120d1311d
+- alpha2: 08d9877a25c2479988e1f90213b8b306df304192e21d63fd28dec2e117efe679
+- alpha3: ae32ea9ae21d1dcfc31a84a0d4bed5bab6bda33256aac722580312b4ef3daddc
+- alpha4: 509085e0133465216f1039be9ff32fccd5dda3271c753d986a00e315c49588ec

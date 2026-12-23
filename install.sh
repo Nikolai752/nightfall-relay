@@ -44,6 +44,8 @@ fi
 FILES='usr/libexec/rpcd/nightfall.relay
 usr/libexec/nightfall-relay-sampler
 usr/libexec/nightfall-relay-history
+usr/libexec/nightfall-relay-leds
+etc/init.d/nightfall-relay-leds
 usr/libexec/nightfall-relay-update
 usr/libexec/rpcd/nightfall.relay.update
 usr/share/nightfall-relay/update.uc
@@ -178,6 +180,40 @@ history_start_enable(){
  done
  return 1
 }
+LED="$ROOT/etc/init.d/nightfall-relay-leds"
+LED_HELPER="$ROOT/usr/libexec/nightfall-relay-leds"
+led_ctl(){ if [ -n "$ROOT" ];then "$TEST_HOOK" leds "$@";else "$LED" "$@" 9>&-;fi; }
+led_registered(){
+ if [ -n "$ROOT" ];then led_ctl registered;return $?;fi
+ response=$(ubus call service list '{"name":"nightfall-relay-leds"}' 2>/dev/null)||return 2
+ jsonfilter -s "$response" -e '@' >/dev/null 2>&1 || return 2
+ [ -n "$(jsonfilter -s "$response" -e '@["nightfall-relay-leds"]' 2>/dev/null || :)" ]
+}
+led_stop(){
+ if led_registered;then led_ctl stop || return 1;else x=$?;[ "$x" = 1 ] || return 1;fi
+ if led_registered;then return 1;else x=$?;[ "$x" = 1 ];fi
+}
+led_recover(){
+ if [ -n "$ROOT" ];then led_ctl restore
+ elif [ ! -e /tmp/nightfall-relay-leds ] && [ ! -L /tmp/nightfall-relay-leds ];then return 0
+ else "$LED_HELPER" restore 9>&-;fi
+}
+led_start(){
+ led_ctl start || return 1
+ n=0
+ while [ "$n" -lt 6 ];do
+  if led_ctl running >/dev/null 2>&1;then
+   if [ -n "$ROOT" ];then return 0;fi
+   # Only new helper implements a read-only status command. Do not execute it
+   # on legacy build during rollback (legacy helper would start its loop).
+   if [ "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" != '0.1.0-alpha14' ];then return 0;fi
+   v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
+  fi
+  [ -n "$ROOT" ] || sleep 1
+  n=$((n+1))
+ done
+ return 1
+}
 INSTALLED=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
 if [ "$ACTION" = restore-overview ]; then
  [ -f "$MANAGED" ] || fail 'Панель не установлена.'
@@ -190,21 +226,36 @@ if [ "$ACTION" = restore-overview ]; then
  exit 0
 fi
 OLD=''; OLDLIST=''; PRESERVE_STOCK=0
-if [ "$ACTION" = upgrade ]; then
+# Two independently-developed alpha6 builds share a version. Match one complete
+# manifest, not a combination of the individual checksums.
+matches_manifest(){
+ [ -f "$1" ] || return 1
+ while read -r sum f;do
+  [ -n "$f" ] && [ ! -L "$ROOT/$f" ] || return 1
+  if [ "$f" = "$MENU" ] && [ ! -e "$ROOT/$f" ];then continue;fi
+  [ -f "$ROOT/$f" ] && [ "$(hash "$ROOT/$f")" = "$sum" ] || return 1
+ done < "$1"
+ # Reject a partial or mixed installation of newer owned files, even if a
+ # particular file happens to be identical to the new package.
+ for f in $FILES;do
+  if [ -e "$ROOT/$f" ] || [ -L "$ROOT/$f" ];then
+   awk -v d="$f" '$2==d{found=1} END{exit !found}' "$1" || return 1
+  fi
+ done
+}
+if [ "$ACTION" = upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha1|0.1.0-alpha2|0.1.0-alpha3|0.1.0-alpha4|0.1.0-alpha5) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-3]|0.1.0-alpha14) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
- OLDLIST="$BASE/upgrade/$OLD.sha256"
- while read -r sum f; do
-  [ -n "$f" ] || fail 'Повреждён список файлов предыдущей версии.'
-  [ ! -L "$ROOT/$f" ] || fail "Символическая ссылка: /$f"
-  if [ "$f" = "$MENU" ] && [ ! -e "$ROOT/$f" ]; then PRESERVE_STOCK=1;continue;fi
-  [ -f "$ROOT/$f" ] && [ "$(hash "$ROOT/$f")" = "$sum" ] || fail "Файл старой версии отсутствует или изменён: /$f"
- done < "$OLDLIST"
+ for candidate in "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-signed.sha256";do
+  if matches_manifest "$candidate";then OLDLIST=$candidate;break;fi
+ done
+ [ -n "$OLDLIST" ] || fail "Файлы версии $OLD изменены, отсутствуют или смешаны из разных сборок."
+ if [ ! -e "$ROOT/$MENU" ] && awk -v d="$MENU" '$2==d{f=1} END{exit !f}' "$OLDLIST";then PRESERVE_STOCK=1;fi
 fi
 # Do not operate through a file symlink or change peer packages. OpenWrt standard shared directories
 # may themselves be links (e.g. /var), but all destinations below are static /usr or /www paths.
@@ -258,6 +309,11 @@ if [ "$ACTION" = remove ]; then
   fi
  fi
  update_stop || fail 'Не удалось остановить службу обновления Relay. Файлы сохранены.'
+ if [ "$lifecycle" = 1 ] && [ -x "$LED" ];then
+  led_stop && led_recover && led_ctl disable || fail 'Не удалось остановить/восстановить светодиоды. Файлы сохранены.'
+ fi
+ # Night schedule and trusted public key are owner-owned settings; do not delete.
+
  history_stop_disable || fail 'Не удалось остановить или отключить историю Relay. Файлы сохранены.'
  update_state_cleanup || fail 'Не удалось безопасно удалить временное состояние обновления Relay. Файлы пакета сохранены.'
  volatile_cleanup || fail 'Не удалось безопасно удалить временную историю Relay. Файлы пакета сохранены.'
@@ -276,16 +332,18 @@ else
  fi
  if [ "$ACTION" = check ]; then echo 'OK: LuCI и контрольные суммы проверены. Изменений нет.'; exit 0; fi
  NEW_SERVICE=0
- if [ "$INSTALLED" != '0.1.0-alpha5' ] && [ "$INSTALLED" != '0.1.0-alpha6' ]; then
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-4]) :;; *)
+
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
- fi
+ ;;esac
  # Transaction log and backup exist only for this short installation. During upgrade,
  # every replaced file has its original bytes saved in /tmp before atomic replacement.
- stage=$(mktemp -d); log="$stage/log"; :>"$log"; current=''; ok=0; activation_attempted=0; rpc_attempted=0
+ stage=$(mktemp -d); led_was_running=0;led_stopped=0;led_started=0;log="$stage/log"; :>"$log"; current=''; ok=0; activation_attempted=0; rpc_attempted=0
  cleanup(){
   rc=$?; trap - EXIT; failure=0; can_restore=1
   if [ "$ok" != 1 ]; then
+   if [ "$led_started" = 1 ];then led_stop && led_recover || { failure=1;can_restore=0; };fi
    # Stop/disable the newly introduced service before swapping its executable files back.
    if [ "$activation_attempted" = 1 ]; then
     history_stop_disable || { failure=1; can_restore=0; echo 'Остановить новую службу не удалось; установленные файлы оставлены, резервные копии сохранены.' >&2; }
@@ -301,6 +359,7 @@ else
      else rm -f "$dest" || failure=1
      fi
     done < "$log"
+    if [ "$led_stopped" = 1 ] && [ "$led_was_running" = 1 ];then led_start || failure=1;fi
     if [ "$rpc_attempted" = 1 ]; then rpc_restart || { failure=1; echo 'Восстановленные файлы RPC не удалось перечитать; проверьте /etc/init.d/rpcd restart.' >&2; }; fi
    fi
    [ "$failure" = 0 ] || echo "Откат потребует ручной проверки. Резервные файлы: $stage/old" >&2
@@ -311,6 +370,19 @@ else
   exit "$rc"
  }
  trap cleanup EXIT;trap 'exit 1' HUP INT TERM
+ if [ "$lifecycle" = 1 ] && [ "$ACTION" = upgrade ] && [ -x "$LED" ];then
+  if [ -z "$ROOT" ];then
+   # Only detect an explicitly invoked demo helper (never kill other processes).
+   for f in /proc/[0-9]*/cmdline;do
+    [ -r "$f" ] || continue
+    if tr '\000' '\n' <"$f" 2>/dev/null | awk '$0=="/usr/libexec/nightfall-relay-leds"{helper=1;next} helper&&$0=="demo"{f=1;exit} END{exit !f}';then fail 'Дождитесь окончания демонстрации LED перед обновлением.';fi
+   done
+  fi
+  if led_ctl running >/dev/null 2>&1;then led_was_running=1;fi
+  led_stop || fail 'Не удалось остановить прежнюю индикацию.'
+  led_stopped=1
+  case "$INSTALLED" in 0.1.0-alpha14) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+ fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue
    dest="$ROOT/$f"; dir=${dest%/*}
@@ -323,7 +395,7 @@ else
    mkdir -p "$dir"
    current=$(mktemp "$dir/.nr-file.XXXXXX")
    cp "$BASE/payload/$f" "$current"
-   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history|usr/libexec/nightfall-relay-update|usr/libexec/rpcd/nightfall.relay.update|etc/init.d/nightfall-relay-update-job) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
+   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history|usr/libexec/nightfall-relay-update|usr/libexec/rpcd/nightfall.relay.update|etc/init.d/nightfall-relay-update-job|usr/libexec/nightfall-relay-leds|etc/init.d/nightfall-relay-leds) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
    [ "$(hash "$BASE/payload/$f")" = "$(hash "$current")" ] || fail "Повреждён /$f"
    printf '%s\n' "$f" >> "$log"
    mv "$current" "$dest";current=''
@@ -336,6 +408,7 @@ else
    activation_attempted=1
    history_start_enable || fail 'Не удалось включить/запустить временную историю Relay; выполняется откат.'
   fi
+  if [ "$led_was_running" = 1 ];then led_started=1;led_start || fail 'Не запустилась ранее работавшая индикация LED; выполняется откат.';fi
   rpc_attempted=1
   rpc_restart || fail 'LuCI не перечитал RPC; выполняется откат.'
  fi

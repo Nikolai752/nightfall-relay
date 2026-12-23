@@ -2,11 +2,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # No caller-controlled arguments or environment. Session authorization belongs to rpcd.
 case "$#:$1:$2" in
-  1:list:) printf '%s\n' '{"snapshot":{},"history":{},"clientHistory":{"ifname":"String","mac":"String"}}';;
+  1:list:) printf '%s\n' '{"snapshot":{},"history":{},"clientHistory":{"ifname":"String","mac":"String"},"ledNight":{"from":"String","to":"String"}}';;
   2:call:snapshot)
     export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
-    exec awk -v epoch="$(date +%s)" -f /usr/share/nightfall-relay/snapshot.awk /dev/null;;
+    # Only validated, bounded values from the private LED runtime.
+    unset RELAY_LED_PATH RELAY_LED_SYS RELAY_LED_CONF RELAY_LED_DIR RELAY_LED_STATE
+    led=$(/usr/libexec/nightfall-relay-leds status 2>/dev/null || :)
+    v=${led%%|*};c=${led#*|}
+    exec awk -v leds="$v" -v ledNight="$c" -v epoch="$(date +%s)" -f /usr/share/nightfall-relay/snapshot.awk /dev/null;;
   2:call:history) exec /usr/libexec/nightfall-relay-history read;;
   2:call:clientHistory) exec /usr/libexec/nightfall-relay-history client;;
+  2:call:ledNight)
+    # The only write method: night hours of the LED indicator. Values are checked here and again by the script.
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+    unset RELAY_LED_PATH RELAY_LED_SYS RELAY_LED_CONF RELAY_LED_DIR RELAY_LED_STATE
+    umask 077; tmp=$(mktemp /tmp/.nr-led-input.XXXXXX) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    head -c 1025 >"$tmp";[ "$(wc -c <"$tmp")" -le 1024 ] || { printf '%s\n' '{"ok":false}'; exit; }
+    arg=$(ucode /usr/share/nightfall-relay/update.uc ledinput "$tmp") || { printf '%s\n' '{"ok":false}';exit; }
+    # The parser emits either "off" or two canonical decimal hours.
+    set -f;set -- $arg
+    if /usr/libexec/nightfall-relay-leds night "$@" >/dev/null 2>&1;then printf '%s\n' '{"ok":true}';else printf '%s\n' '{"ok":false}';fi;;
   *) exit 1;;
 esac

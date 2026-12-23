@@ -4,7 +4,16 @@
     "read": {
       "ubus": {
         "nightfall.relay": [
-          "snapshot", "history", "clientHistory"
+          "snapshot",
+          "history",
+          "clientHistory"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "nightfall.relay": [
+          "ledNight"
         ]
       }
     }

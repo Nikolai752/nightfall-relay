@@ -9,7 +9,7 @@ R=pathlib.Path(__file__).resolve().parents[1]
 F=pathlib.Path(sys.argv[1]).resolve(); L=F/'lib/ld-musl-x86_64.so.1'
 libs=str(F/'lib')+':'+str(F/'usr/lib')
 assert L.is_file() and (F/'usr/lib/ucode/fs.so').is_file(), 'usage: test_update_backend.py PATH_TO_OPENWRT_X86_ROOTFS'
-v0='0.1.0-alpha6';v1='0.1.0-alpha7'
+v0='0.1.0-alpha14';v1='0.1.0-alpha15'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -30,16 +30,29 @@ with tempfile.TemporaryDirectory() as td:
  oldpkg=R/'dist'/f'nightfall-relay-{v0}.tar.gz';run('tar','-xzf',oldpkg,'-C',t);p=t/f'nightfall-relay-{v0}'
  run('sh',p/'install.sh','install',env=rootenv)
  for k in ['network','dhcp','wireless']:(root/'etc/config'/k).write_text('must stay unchanged\n')
+ # The new write method accepts only one exact object, canonical string
+ # hours and optional verified session field; malformed input cannot reach shell.
+ led_parser=root/'usr/share/nightfall-relay/update.uc'
+ lp=t/'led-input.json'
+ for raw,ok in [('{"from":"23","to":"7"}',True),('{"from":"off","to":""}',True),('{"ubus_rpc_session":"abcdef","to":"7","from":"23"}',True),('{"from":"23","to":"23"}',False),('{"from":"24","to":"7"}',False),('{"from":"23","to":"7","extra":true}',False),('{"from":23,"to":7}',False),('{"from":"off","to":"garbage"}',False),('{"from":"23","to":"7","from":"22"}',False)]:
+  lp.write_text(raw);z=sp.run(['ucode',led_parser,'ledinput',lp],env=env,capture_output=True)
+  assert (z.returncode==0)==ok,(raw,z)
  # Future fixture TAR uses today's real transaction engine, with the exact alpha6
  # upgrade manifest added, as a future release would. No production trust is baked in.
  future=t/'next';shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
  (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
  (future/'upgrade'/f'{v0}.sha256').write_text(''.join(f'{fh(x)}  {x.relative_to(R/"payload")}\n' for x in sorted((R/'payload').rglob('*')) if x.is_file()))
  ins=future/'install.sh'
- ins.write_text(ins.read_text().replace("0.1.0-alpha4|0.1.0-alpha5)","0.1.0-alpha4|0.1.0-alpha5|0.1.0-alpha6)"))
+ assert "0.1.0-alpha14" in ins.read_text()
  run('sh','scripts/build.sh',cwd=future)
  archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz'
  priv=t/'fixture.sec';pub=t/'fixture.pub';run('usign','-G','-p',pub,'-s',priv,env=env);priv.chmod(0o600)
+ shutil.copyfile(pub,future/'release-key.pub')
+ run('sh','scripts/build.sh',cwd=future)
+ listed=run('tar','-tzf',archive).stdout.decode().splitlines()
+ assert f'nightfall-relay-{v1}/release-key.pub' in listed and not any(x.endswith('.sec') for x in listed)
+ detached=t/'archive.sig';run('usign','-S','-m',archive,'-s',priv,'-x',detached,env=env);run('usign','-V','-m',archive,'-p',pub,'-x',detached,env=env)
+
  notes=t/'notes';notes.write_text('Проверочный выпуск без публикации.\n');meta=t/'signed'
  run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
  manifest=meta/'latest.json';sig=meta/'latest.json.sig';orig=manifest.read_bytes();original_sig=sig.read_bytes();expected=fh(archive)

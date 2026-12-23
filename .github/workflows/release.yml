@@ -1,0 +1,101 @@
+name: Relay prerelease
+on:
+  push:
+    tags: ['v*-alpha*']
+permissions:
+  contents: read
+concurrency:
+  group: relay-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+  publish:
+    needs: verify
+    if: github.repository == 'Nikolai752/nightfall-relay' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: relay-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: relay-verified
+          path: dist
+      - name: Verify the tag, archive and immutable asset names
+        run: |
+          set -eu
+          v=$(cat VERSION)
+          test "$GITHUB_REF_NAME" = "v$v"
+          printf '%s\n' "$v" | grep -Eq '^0\.1\.0-alpha[1-9][0-9]*$'
+          test "$(cat payload/usr/share/nightfall-relay/VERSION)" = "$v"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd dist
+          sha256sum -c "nightfall-relay-$v.tar.gz.sha256"
+          test "$(find . -type f | wc -l)" = 2
+      - name: Prepare release notes
+        run: |
+          v=$(cat VERSION)
+          awk -v v="$v" 'index($0,"## " v " ")==1{found=1;next} found&&/^## /{exit} found{print}' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
+          printf '\nТестовый prerelease для RE3000; не прошивка. Поддерживаемый TAR. Перед установкой проверяйте SHA-256.\n' >> "$RUNNER_TEMP/release-notes.md"
+      - name: Sign only if a trusted public anchor is committed
+        env:
+          RELAY_SIGNING_KEY_B64: ${{ secrets.RELAY_SIGNING_KEY_B64 }}
+        run: |
+          set -eu
+          # Never run this job on a PR or fork. Secret is scoped to this step.
+          # An unsigned first prerelease is useful for manual SSH testing;
+          # a partly configured signing channel must fail closed.
+          if [ ! -f release-key.pub ] && [ -z "$RELAY_SIGNING_KEY_B64" ]; then
+            echo "No production signing key; this prerelease uses manual TAR/SHA only."
+            exit 0
+          fi
+          test -f release-key.pub && test -n "$RELAY_SIGNING_KEY_B64"
+          sh scripts/fetch-openwrt-test-root.sh "$RUNNER_TEMP/relay-native"
+          native="$RUNNER_TEMP/relay-native/rootfs"
+          bindir=$(mktemp -d)
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir" "$bindir"' EXIT
+          umask 077
+          printf '%s' "$RELAY_SIGNING_KEY_B64" | base64 -d > "$keydir/private.sec"
+          unset RELAY_SIGNING_KEY_B64
+          cat > "$bindir/usign" <<EOF
+          #!/bin/sh
+          exec "$native/lib/ld-musl-x86_64.so.1" --library-path "$native/lib:$native/usr/lib" "$native/usr/bin/usign" "\$@"
+          EOF
+          chmod 700 "$bindir/usign"
+          export PATH="$bindir:$PATH"
+          v=$(cat VERSION)
+          # Asset and manifest are detached signatures of exact verified bytes.
+          usign -S -m "dist/nightfall-relay-$v.tar.gz" -s "$keydir/private.sec" -x "dist/nightfall-relay-$v.tar.gz.sig"
+          usign -V -m "dist/nightfall-relay-$v.tar.gz" -p release-key.pub -x "dist/nightfall-relay-$v.tar.gz.sig"
+          printf '%s\n' 'Проверяемый тестовый выпуск Nightfall Relay. Подробный перечень изменений в CHANGELOG.md.' > "$keydir/notes.txt"
+          python3 scripts/prepare-update.py --archive "dist/nightfall-relay-$v.tar.gz" --notes "$keydir/notes.txt" --secret-key "$keydir/private.sec" --public-key release-key.pub --out "$keydir/metadata"
+          cp "$keydir/metadata/latest.json" "$keydir/metadata/latest.json.sig" dist/
+          cp release-key.pub dist/
+      - name: Publish new prerelease without replacing an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$GITHUB_REF_NAME"
+          # The tag must already exist and pass CI. Never use --clobber.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Refusing to overwrite an existing release.' >&2
+            exit 1
+          fi
+          gh release create "$tag" dist/* --verify-tag --draft --prerelease --title "Nightfall Relay $tag" --notes-file "$RUNNER_TEMP/release-notes.md"
+          review=$(mktemp -d)
+          gh release download "$tag" --dir "$review"
+          for f in dist/*; do cmp "$f" "$review/${f##*/}"; done
+          gh release edit "$tag" --draft=false --prerelease
+          # Signed metadata remains an immutable release asset; only the owner
+          # can activate the update channel by committing verified latest.json
+          # and .sig to main/update after reviewing publication.

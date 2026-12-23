@@ -60,6 +60,15 @@ if kind=='history':
   if not bad:s['running']=False;s['registered']=False
  elif cmd=='disable':s['enabled']=False;s['partial_enable']=False
  else:raise SystemExit(99)
+elif kind=='leds':
+ if cmd in ('enabled','running','registered'):rc=0 if s.get('led_'+cmd,False) else 1
+ elif cmd=='restore':pass
+ elif cmd=='start':
+  if not bad:s['led_running']=True;s['led_registered']=True
+ elif cmd=='stop':
+  if not bad:s['led_running']=False;s['led_registered']=False
+ elif cmd=='disable':s['led_enabled']=False
+ else:raise SystemExit(99)
 elif kind=='update':
  if cmd=='registered':rc=0 if s.get('update_registered',False) else 1
  elif cmd=='stop':
@@ -118,9 +127,9 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  for f in ('etc/init.d/nightfall-relay-history','usr/libexec/nightfall-relay-sampler','usr/libexec/nightfall-relay-history','usr/libexec/nightfall-relay-update','usr/libexec/rpcd/nightfall.relay.update','etc/init.d/nightfall-relay-update-job'):
   assert (root/f).stat().st_mode & 0o111
  rpc=root/'usr/libexec/rpcd/nightfall.relay'
- assert set(json.loads(subprocess.check_output([str(rpc),'list'])))=={'snapshot','history','clientHistory'}
+ assert set(json.loads(subprocess.check_output([str(rpc),'list'])))=={'snapshot','history','clientHistory','ledNight'}
  assert subprocess.run([str(rpc),'call','configure']).returncode!=0
- acl=json.loads((root/'usr/share/rpcd/acl.d/luci-app-nightfall-relay.json').read_text()); assert set(acl['luci-app-nightfall-relay'])=={'description','read'};assert set(acl['luci-app-nightfall-relay']['read']['ubus']['nightfall.relay'])=={'snapshot','history','clientHistory'}
+ acl=json.loads((root/'usr/share/rpcd/acl.d/luci-app-nightfall-relay.json').read_text()); assert set(acl['luci-app-nightfall-relay'])=={'description','read','write'};assert set(acl['luci-app-nightfall-relay']['read']['ubus']['nightfall.relay'])=={'snapshot','history','clientHistory'};assert acl['luci-app-nightfall-relay']['write']['ubus']['nightfall.relay']==['ledNight']
  menu=json.loads((root/'usr/share/luci/menu.d/luci-app-nightfall-relay.json').read_text());assert menu['admin/status/nightfall-relay']['depends']['acl']==['luci-app-nightfall-relay']
  overlay=root/'usr/share/luci/menu.d/zz-nightfall-relay-overview.json';override=json.loads(overlay.read_text())
  assert override['admin/status/overview']['action']['path']=='nightfall-relay/overview'
@@ -142,8 +151,8 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  for prior in ('0.1.0-alpha1','0.1.0-alpha2','0.1.0-alpha3','0.1.0-alpha4'):
   oldbase='nightfall-relay-'+prior
   oldtar=R/'dist'/(oldbase+'.tar.gz')
-  if not oldtar.exists():oldtar=R.parent/'nightfall-relay'/'dist'/(oldbase+'.tar.gz')
-  if not oldtar.exists():continue
+  if not oldtar.exists():oldtar=R/'tests/fixtures'/(oldbase+'.tar.gz')
+  assert oldtar.exists(),oldtar
   with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
   subprocess.run(['sh','install.sh','install'],cwd=d/oldbase,env={**os.environ,'RELAY_TEST_ROOT':str(root),'PATH':str(bin)+':'+os.environ['PATH']},check=True,capture_output=True)
   prior_state=snap()
@@ -159,7 +168,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
    st=service_state();assert not st['enabled'] and not st['running'] and not st['registered'] and not st['partial_enable']
    assert not history_dir.exists() and snap()==prior_state,(prior,cmd)
    if cmd=='rpcd:restart':assert st['calls'][old_calls:].count('rpcd:restart')==2
-  run('upgrade');assert installed==snap();assert service_state()['enabled'] and service_state()['running']
+  run('upgrade');assert installed==snap(),(prior,[(k,len(installed.get(k,b'')),len(snap().get(k,b''))) for k in set(installed)|set(snap()) if installed.get(k)!=snap().get(k)]);assert service_state()['enabled'] and service_state()['running']
   run('remove');assert before==snap()
  # Respect alpha4 deliberate restore-overview choice through update.
  oldbase='nightfall-relay-0.1.0-alpha4'
@@ -206,6 +215,32 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   service_change(update_registered=True);fail_once('update:stop');run('remove',False);assert rpc.exists()
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
+ # The two known user fork artifacts and verified signed-updater alpha6.
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13','')]:
+  oldbase='nightfall-relay-'+prior
+  oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
+  if prior.endswith('alpha6'):
+   oldsrc=d/'alpha6-source';oldsrc.mkdir();blob=subprocess.check_output(['git','archive','abf58884ad23ddb35b932a1406bd7b2a045099cf'],cwd=R)
+   with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
+   subprocess.run(['sh','scripts/build.sh'],cwd=oldsrc,check=True,capture_output=True)
+   oldtar=oldsrc/'dist'/(oldbase+'.tar.gz')
+  with tarfile.open(oldtar) as old:old.extractall(d,filter='data')
+  olddir=d/oldbase
+  expected={ln.split()[1]:ln.split()[0] for ln in (R/'upgrade'/f'{prior}{variant}.sha256').read_text().splitlines()}
+  assert expected=={str(f.relative_to(olddir/'payload')):hashlib.sha256(f.read_bytes()).hexdigest() for f in (olddir/'payload').rglob('*') if f.is_file()}
+  subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,capture_output=True,check=True)
+  hist=history_dir/'samples.tsv';hist.write_text('preserve history')
+  night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
+  hasled=prior!='0.1.0-alpha6'
+  service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled)
+  saved=snap()
+  fail_once('rpcd:restart');run('upgrade',False);assert saved==snap()
+  if hasled:
+   fail_once('leds:start');run('upgrade',False);assert saved==snap() and service_state()['led_running']
+  run('upgrade');assert hist.read_text()=='preserve history' and night.read_text()=='23 7\n'
+  assert service_state()['led_running']==hasled and service_state()['led_enabled']==hasled
+  run('remove');assert not service_state()['led_running'] and night.read_text()=='23 7\n'
+  night.unlink();assert before==snap()
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Actual LED helper against test-only ordinary files. No device or sysfs writes."""
+import hashlib,os,pathlib,subprocess as sp,tempfile,time,shutil,json
+R=pathlib.Path(__file__).resolve().parents[1]
+helper=R/'payload/usr/libexec/nightfall-relay-leds'
+with tempfile.TemporaryDirectory() as td:
+ t=pathlib.Path(td);sys=t/'leds';sys.mkdir();b=t/'bin';b.mkdir();conf=t/'config';d=t/'runtime'
+ lamps=['red:wifi5','white:wifi2','white:wps','white:status','green:lan']
+ for l in lamps:
+  p=sys/l;p.mkdir()
+  for k,v in [('trigger','none [netdev] timer'),('brightness','1'),('max_brightness','1'),('device_name','phy1-sta0'),('link','1'),('tx','0'),('rx','1'),('interval','50')]: (p/k).write_text(v+'\n')
+ def write(name,s): (b/name).write_text(s);(b/name).chmod(0o755)
+ write('iw',f"""#!/bin/sh
+if [ "$#" = 1 ];then printf 'phy#0\\n Interface sta-unused\\n type managed\\n 4addr: off\\nphy#1\\n Interface sta-wds\\n type managed\\n 4addr: on\\n';exit 0;fi
+case "$2" in sta-unused) echo 'Not connected.';;sta-wds) if [ -f "{t/'down'}" ];then echo 'Not connected.';else printf 'Connected to 02:00:00:01:01:01 (on sta-wds)\\n signal: -50 dBm\\n freq: 5180\\n';fi;;esac
+""")
+ write('date',f'#!/bin/sh\ncat "{t/"hour"}"\n')
+ # Ordinary files do not emulate the kernel's bracketed active trigger text.
+ # Let the fixture read a single-value token after writing it, as sysfs would.
+ src=t/'led.sh';code=helper.read_text();line=next(x for x in code.splitlines() if x.startswith('active(){'));code=code.replace(line, "active(){ sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p; t; /^[a-z0-9-]*$/p' \"$1/trigger\"; }");src.write_text(code)
+ env={**os.environ,'RELAY_LED_PATH':str(b)+':'+os.environ['PATH'],'RELAY_LED_SYS':str(sys),'RELAY_LED_CONF':str(conf),'RELAY_LED_DIR':str(d),'RELAY_LED_INTERVAL':'0.15','RELAY_LED_DEMO':'0.05'}
+ def run(*a,expected=0,en=env):
+  p=sp.run(['sh',src,*a],env=en,capture_output=True,text=True,timeout=5);assert (p.returncode==0)==(expected==0),(a,p.returncode,p.stdout,p.stderr);return p.stdout.strip()
+ def read(l,k='brightness'):return (sys/l/k).read_text().strip()
+ def status():return run('status').split('|')
+ def expect(st,seconds=4):
+  end=time.monotonic()+seconds
+  while time.monotonic()<end:
+   x=status()
+   if x[0]==st:return
+   time.sleep(.05)
+  raise AssertionError((st,status(),p.poll(),p.stderr.read() if p.poll() is not None else ''))
+ (t/'hour').write_text('22\n')
+ assert status()==['',''];run('night','23','7');assert conf.read_text()=='23 7\n';assert status()==['','23 7']
+ for args in [('night','24','7'),('night','23','23'),('night','off','7')]:run(*args,expected=1)
+ en=dict(env,RELAY_LED_CONF=str(t));run('night','off',expected=1,en=en)
+ # A pre-existing unsafe directory must not be used, written or removed.
+ link=t/'symlink';link.symlink_to(sys);run('demo',expected=1,en=dict(env,RELAY_LED_DIR=str(link)))
+ p=sp.Popen(['sh',src],env=env,stdout=sp.PIPE,stderr=sp.PIPE)
+ try:
+  expect('good');assert read('white:status')=='1';assert read('green:lan','trigger')=='none [netdev] timer'
+  run('demo',expected=1)
+  for hour in ('23','00','06'):
+   (t/'hour').write_text(hour+'\n');expect('night');assert read('white:status')=='0' and read('red:wifi5')=='0'
+  (t/'down').touch();expect('none');assert read('red:wifi5','trigger')=='timer' and read('white:status')=='0'
+  (t/'down').unlink();expect('night')
+  (t/'hour').write_text('07\n');expect('good')
+  assert read('white:status','trigger')=='netdev';assert read('white:status','device_name')=='phy1-sta0'
+ finally:
+  p.terminate();p.communicate(timeout=5);assert p.returncode==0
+ assert status()==['','23 7'];assert read('red:wifi5','trigger')=='netdev' and read('white:wifi2','device_name')=='phy1-sta0'
+ # Restart in the night with persisted config. No change to green:lan.
+ (t/'hour').write_text('00\n');p=sp.Popen(['sh',src],env=env,stdout=sp.PIPE,stderr=sp.PIPE)
+ try:expect('night');assert read('white:status')=='0'
+ finally:p.terminate();p.communicate(timeout=5);assert p.returncode==0
+ assert read('white:status','trigger')=='netdev' and read('green:lan','trigger')=='none [netdev] timer'
+ run('night','off');assert status()==['','']
+ print('PASS: primary WDS selection, exclusive demo, midnight/persistence, night red on genuine loss with power off, day restoration, green untouched, unsupported config errors')

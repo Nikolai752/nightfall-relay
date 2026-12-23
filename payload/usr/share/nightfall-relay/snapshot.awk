@@ -115,6 +115,6 @@ BEGIN{
  for(i=0;i<32;i++)ctl[sprintf("%c",i)]=sprintf("\\u%04x",i)
  parse_dev();leases_read();s=sys();net=network()
  for(i=1;i<=devs;i++){d=dev[i];if(role[d]=="managed")ln=ln indexed(nl++,link(d));else if(role[d]=="AP")ap=ap indexed(na++,access(d))}
- printf "{\"version\":2,\"stamp\":%s,\"wirelessOk\":%s,\"system\":%s,\"network\":%s,\"links\":[%s],\"aps\":[%s]}\n",countnum(epoch),(iwok?"true":"false"),s,net,ln,ap
+ printf "{\"version\":2,\"stamp\":%s,\"wirelessOk\":%s,\"system\":%s,\"network\":%s,\"links\":[%s],\"aps\":[%s],\"leds\":%s,\"ledNight\":%s}\n",countnum(epoch),(iwok?"true":"false"),s,net,ln,ap,str(leds),str(ledNight)
  exit
 }
