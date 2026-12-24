@@ -37,16 +37,19 @@ function parse_dev(    cmd,l,a,d,n,p,ssid,parts){
     else if(a[1]=="addr")own[d]=mac(a[2])
   } iwok=(close(cmd)==0)
 }
-function ipv4(v,    a,i){if(split(v,a,".")!=4)return "";for(i=1;i<=4;i++)if(a[i]!~/^[0-9]+$/||a[i]+0>255)return "";return v}
-function leases_read(    f,s,a,m,lines,r,key,ip){
+function ipv4(v,    a,i){if(split(v,a,".")!=4)return "";for(i=1;i<=4;i++)if(a[i]!~/^[0-9]+$/||length(a[i])>3||a[i]+0>255)return "";if(a[1]+0==0||a[1]+0==127||a[1]+0>=224)return "";return sprintf("%d.%d.%d.%d",a[1]+0,a[2]+0,a[3]+0,a[4]+0)}
+function leases_read(    f,s,a,m,lines,r,key,ip,name,n){
   f=sysroot "/tmp/dhcp.leases"
-  while((r=getline s < f)>0 && ++lines<=4096){fields(s,a);m=mac(a[2]);
-    if(m && a[1]~/^[0-9]+$/ && (a[1]==0 || a[1]+0>epoch)){
-      key=m "|" a[3];if(!(key in leaseSeen)){leaseSeen[key]=1;leaseCount++}
-      ip=ipv4(a[3]);if(ip){if(m in leaseIP && leaseIP[m]!=ip)ipAmb[m]=1;else leaseIP[m]=ip;if(ip in ipOwner && ipOwner[ip]!=m)ownerAmb[ip]=1;else ipOwner[ip]=m}
-      if(a[4]=="" || a[4]=="*")continue;
-      if(m in known && known[m]!=a[4])amb[m]=1; else known[m]=substr(a[4],1,100)
-    }
+  while((r=getline s < f)>0 && ++lines<=4096){n=fields(s,a);m=mac(a[2]);
+    # Accept only complete current DHCP records, with canonical unicast MAC and IPv4.
+    if(!m || substr(m,2,1)!~/^[02468ace]$/ || m=="00:00:00:00:00:00" || n<3 || a[1]!~/^[0-9]+$/ || length(a[1])>12 || (a[1]+0!=0 && a[1]+0<=epoch))continue
+    ip=ipv4(a[3]);if(!ip)continue
+    key=m "|" ip;if(!(key in leaseSeen)){leaseSeen[key]=1;leaseCount++}
+    if(m in leaseIP && leaseIP[m]!=ip)ipAmb[m]=1;else leaseIP[m]=ip
+    if(ip in ipOwner && ipOwner[ip]!=m)ownerAmb[ip]=1;else ipOwner[ip]=m
+    name=(a[4]==""||a[4]=="*"?"":a[4]);if(length(name)>160 || name~/[[:cntrl:]]/)name=""
+    # A missing hostname in one live record and a name in another is also ambiguous.
+    if(m in known && known[m]!=name)amb[m]=1;else known[m]=name
   };leasesAvailable=(r==0);close(f)
 }
 function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
@@ -67,7 +70,10 @@ function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
   }
   return "{\"ifname\":"q(d)",\"four\":"(four[d]=="on"?"true":four[d]=="off"?"false":"null")",\"status\":"q(!ok?"unknown":b?"up":"down")",\"bssid\":"str(b)",\"ssid\":"str(lssid)",\"channel\":"num(chan[d])",\"mhz\":"num(hz)",\"width\":"num(wid[d])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"countnum(rb)",\"txBytes\":"countnum(tb)",\"seconds\":"num(secs)"}"
 }
-function client(m,sg,rx,tx,secs,rb,tb){return "{\"mac\":"q(m)",\"name\":"str(m in amb?"":known[m])",\"ip\":"str(m in ipAmb || leaseIP[m] in ownerAmb?"":leaseIP[m])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"safeoctets(rb)",\"txBytes\":"safeoctets(tb)",\"seconds\":"num(secs)"}"}
+function client(m,sg,rx,tx,secs,rb,tb,    ip,name){
+ ip=(leaseAuthority && leasesAvailable && !(m in ipAmb) && !(leaseIP[m] in ownerAmb)?leaseIP[m]:"")
+ name=(ip && !(m in amb)?known[m]:"")
+ return "{\"mac\":"q(m)",\"name\":"str(name)",\"ip\":"str(ip)",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"safeoctets(rb)",\"txBytes\":"safeoctets(tb)",\"seconds\":"num(secs)"}"}
 function access(d,    cmd,s,a,grp,rows,m,sg,rx,tx,secs,rb,tb,rs,ts,nf,n,ok,capped){
   cmd="iw dev "d" station dump 2>/dev/null";while((cmd|getline s)>0){nf=fields(s,a)
     if(a[1]=="Station"){if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs,rb,tb));else capped=1}
@@ -107,6 +113,7 @@ function network(    d,s,c,a,hw,state,nv4,nv6,v4,v6,port,ports,po,gw,dhcp,v6mode
   v6mode=firstcmd("uci -q get dhcp.lan.dhcpv6 2>/dev/null")
   ramode=firstcmd("uci -q get dhcp.lan.ra 2>/dev/null")
  }else dhcp="unknown"
+ leaseAuthority=(dhcp=="configured")
  return "{\"device\":"q(d)",\"mac\":"str(hw)",\"state\":"str(state)",\"bridge\":"(br!=""?"true":"false")",\"ports\":"num(ports)",\"ipv4\":["v4"],\"ipv6\":["v6"],\"gateway4\":"str(gw)",\"dhcp\":"q(dhcp)",\"dhcp6\":"str(v6mode)",\"ra\":"str(ramode)",\"leases4\":"(dhcp=="configured"&&leasesAvailable?num(leaseCount+0):"null")"}"
 }
 function sys(    up,f,l,a,k,total,idle,mem,avail,model,df,z,t,typ,temp,tempname,thermal,path,r4,i,n,cpuok){

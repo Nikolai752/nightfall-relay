@@ -41,7 +41,8 @@ if [ "$ACTION" != check ] && [ "$ACTION" != check-upgrade ]; then
   [ -z "${RELAY_UPDATE_LOCK_HELD:-}" ] && [ ! -e "$UPDATE_DIR" ] && [ ! -L "$UPDATE_DIR" ] || fail 'Без flock нельзя проверить существующую блокировку обновления.'
  fi
 fi
-FILES='usr/libexec/rpcd/nightfall.relay
+FILES='lib/upgrade/keep.d/nightfall-relay
+usr/libexec/rpcd/nightfall.relay
 usr/libexec/rpcd/nightfall.relay.names
 usr/share/nightfall-relay/names.uc
 usr/share/rpcd/acl.d/luci-app-nightfall-relay-names.json
@@ -147,7 +148,7 @@ names_registered(){
  jsonfilter -s "$status" -e '@' >/dev/null 2>&1 || return 2
  [ -n "$(jsonfilter -s "$status" -e '@["nightfall-relay-names-sync"]' 2>/dev/null || :)" ]
 }
-names_stop_disable(){
+names_stop_quiet(){
  [ "$lifecycle" = 1 ] && [ -x "$NAMES_SERVICE" ] || return 0
  if names_registered;then
   # rc.common may return before procd's TERM deadline, or return nonzero
@@ -157,10 +158,10 @@ names_stop_disable(){
   while names_registered;do n=$((n+1));[ "$n" -le 15 ] || return 1;[ -n "$ROOT" ] || sleep 1;done
  else s=$?;[ "$s" = 1 ] || return 1;fi
  if names_registered;then return 1;else s=$?;[ "$s" = 1 ] || return 1;fi
- if names_ctl enabled >/dev/null 2>&1;then names_ctl disable || return 1;fi
- if names_ctl enabled >/dev/null 2>&1 || names_ctl running >/dev/null 2>&1;then return 1;fi
+ ! names_ctl running >/dev/null 2>&1
+}
+names_clear_cache(){
  if [ -z "$ROOT" ];then
-  for link in /etc/rc.d/[SK]??nightfall-relay-names-sync;do [ ! -e "$link" ] && [ ! -L "$link" ] || return 1;done
   # Discard only the known volatile feed after the service has quiesced.
   # The worker's non-blocking lock also refuses to race an active manual
   # once/configure. A never-configured relay has no directory to create.
@@ -168,6 +169,25 @@ names_stop_disable(){
    /usr/libexec/nightfall-relay-names-sync clear 9>&- || return 1
   fi
  else names_ctl clear || return 1;fi
+}
+names_start(){
+ names_ctl start || :
+ n=0
+ while [ "$n" -lt 6 ];do
+  if names_registered && names_ctl running >/dev/null 2>&1;then return 0;fi
+  n=$((n+1));[ -n "$ROOT" ] || sleep 1
+ done
+ return 1
+}
+names_stop_disable(){
+ [ "$lifecycle" = 1 ] && [ -x "$NAMES_SERVICE" ] || return 0
+ names_stop_quiet || return 1
+ if names_ctl enabled >/dev/null 2>&1;then names_ctl disable || return 1;fi
+ if names_ctl enabled >/dev/null 2>&1 || names_ctl running >/dev/null 2>&1;then return 1;fi
+ if [ -z "$ROOT" ];then
+  for link in /etc/rc.d/[SK]??nightfall-relay-names-sync;do [ ! -e "$link" ] && [ ! -L "$link" ] || return 1;done
+ fi
+ names_clear_cache
 }
 update_state_validate(){
  [ -d "$UPDATE_DIR" ] || return 0
@@ -273,7 +293,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -317,7 +337,7 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -413,17 +433,18 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
  ;;esac
  # Transaction log and backup exist only for this short installation. During upgrade,
  # every replaced file has its original bytes saved in /tmp before atomic replacement.
- stage=$(mktemp -d); led_was_running=0;led_stopped=0;led_started=0;log="$stage/log"; :>"$log"; current=''; ok=0; activation_attempted=0; rpc_attempted=0
+ stage=$(mktemp -d); led_was_running=0;led_stopped=0;led_started=0;names_was_active=0;names_stopped=0;names_started=0;log="$stage/log"; :>"$log"; current=''; ok=0; activation_attempted=0; rpc_attempted=0
  cleanup(){
   rc=$?; trap - EXIT; failure=0; can_restore=1
   if [ "$ok" != 1 ]; then
+   if [ "$names_started" = 1 ];then names_stop_quiet && names_clear_cache || { failure=1;can_restore=0; };fi
    if [ "$led_started" = 1 ];then led_stop && led_recover || { failure=1;can_restore=0; };fi
    # Stop/disable the newly introduced service before swapping its executable files back.
    if [ "$activation_attempted" = 1 ]; then
@@ -442,6 +463,7 @@ else
     done < "$log"
     if [ "$led_stopped" = 1 ] && [ "$led_was_running" = 1 ];then led_start || failure=1;fi
     if [ "$rpc_attempted" = 1 ]; then rpc_restart || { failure=1; echo 'Восстановленные файлы RPC не удалось перечитать; проверьте /etc/init.d/rpcd restart.' >&2; }; fi
+    if [ "$names_stopped" = 1 ] && [ "$names_was_active" = 1 ];then names_start || failure=1;fi
    fi
    [ "$failure" = 0 ] || echo "Откат потребует ручной проверки. Резервные файлы: $stage/old" >&2
   fi
@@ -451,6 +473,16 @@ else
   exit "$rc"
  }
  trap cleanup EXIT;trap 'exit 1' HUP INT TERM
+ if [ "$lifecycle" = 1 ] && [ "$ACTION" = upgrade ] && [ -x "$NAMES_SERVICE" ];then
+  if names_registered;then names_was_active=1
+  else reg=$?;[ "$reg" = 1 ] || fail 'Не удалось определить состояние синхронизации имён.';fi
+  if ! names_stop_quiet;then
+   if names_registered;then :;else reg=$?;[ "$reg" != 1 ] || names_stopped=1;fi
+   fail 'Не удалось остановить прежнюю синхронизацию имён; файлы сохранены.'
+  fi
+  names_stopped=1
+  names_clear_cache || fail 'Не удалось безопасно очистить временные имена; файлы сохранены.'
+ fi
  if [ "$lifecycle" = 1 ] && [ "$ACTION" = upgrade ] && [ -x "$LED" ];then
   if [ -z "$ROOT" ];then
    # Only detect an explicitly invoked demo helper (never kill other processes).
@@ -467,7 +499,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue
@@ -497,6 +529,10 @@ else
   if [ "$led_was_running" = 1 ];then led_started=1;led_start || fail 'Не запустилась ранее работавшая индикация LED; выполняется откат.';fi
   rpc_attempted=1
   rpc_restart || fail 'LuCI не перечитал RPC; выполняется откат.'
+  if [ "$names_was_active" = 1 ];then
+   names_started=1
+   names_start || fail 'Не запустилась ранее работавшая синхронизация имён; выполняется откат.'
+  fi
  fi
  ok=1
 fi

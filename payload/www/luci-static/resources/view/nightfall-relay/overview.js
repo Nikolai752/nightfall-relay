@@ -595,7 +595,7 @@ function details(root,renamed){
  return {open,openBand,openSection,update,poll,renameAccess,history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.0-alpha20';
+const updaterVersion='0.1.0-alpha21';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 function signedOffer(s){return s&&s.state==='available'&&safeVersion(s.version)&&typeof s.sha256==='string'&&/^[a-fA-F0-9]{64}$/.test(s.sha256)?{version:s.version,sha256:s.sha256}:null}

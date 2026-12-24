@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: Nikolai752/nightfall-openwrt
-          ref: 3e2b750092eb73566409f448c64f13e1313644f0
+          ref: 577664af58b710420a3ab139da141c4e88c5357a
           path: .ci-wr-fixture
           sparse-checkout: |
             luci-app-nightfall-monitor/root/usr/share/nightfall/relay-name-lookup-core.uc
@@ -34,6 +34,7 @@ jobs:
         run: |
           # Root is used only for the disposable, synthetic OpenWrt chroot.
           sudo -- "$(command -v python3)" -B tests/test_names_backend.py "$RUNNER_TEMP/relay-native/rootfs" --require-rpcd
+          sudo -- "$(command -v python3)" -B tests/test_firmware_keep.py "$RUNNER_TEMP/relay-native/rootfs"
       - name: Shell, archive and local functional tests
         run: |
           set -eu

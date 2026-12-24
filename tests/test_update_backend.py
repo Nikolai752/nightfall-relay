@@ -185,13 +185,23 @@ else:raise SystemExit(4)
  if not previous and not variant:
   # The same router just installed the exact alpha17 runtime. Reload the installed
   # worker/RPC exactly as LuCI does and deliver a newly signed alpha19 candidate.
-  for v1 in ('0.1.0-alpha19',target):
+  for v1 in ('0.1.0-alpha19','0.1.0-alpha20',target):
    reload_worker();future=t/('next'+v1)
    if v1=='0.1.0-alpha19':
     future.mkdir();blob=run('git','archive','f4d3cebfda08c6cec9c9ac711323e648bf1dfc61',cwd=R).stdout
     with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
     run('sh','scripts/build.sh',cwd=future)
     assert fh(future/'dist'/f'nightfall-relay-{v1}.tar.gz')=='7506c1800563555cb8c710edd67a634b85de6b9a2e05a6b7d579a66ce7a6d350'
+   elif v1=='0.1.0-alpha20':
+    future.mkdir()
+    if os.environ.get('RELAY_ALPHA20_FIXTURE'):
+     oldpkg=pathlib.Path(os.environ['RELAY_ALPHA20_FIXTURE']);assert fh(oldpkg)=='db6dd9aee443872a47e3b5c50d6d5debc650f4d39f704cae760dd12953db22b5'
+     # Use the exact public alpha20 Git tree for rebuilding with the fixture public key.
+     blob=run('git','archive','10bedbec5b91a7567b5ba983e347e6fcd0da2424',cwd=R).stdout
+    else:blob=run('git','archive','df4104638df241b6d5ceb2ba426604092f7b7a9c',cwd=R).stdout
+    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
+    run('sh','scripts/build.sh',cwd=future)
+    assert fh(future/'dist'/f'nightfall-relay-{v1}.tar.gz')=='db6dd9aee443872a47e3b5c50d6d5debc650f4d39f704cae760dd12953db22b5'
    else:shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
    assert (future/'VERSION').read_text()==v1+'\n' and (future/'payload/usr/share/nightfall-relay/VERSION').read_text()==v1+'\n'
    shutil.copyfile(pub,future/'release-key.pub');run('sh','scripts/build.sh',cwd=future)
@@ -204,5 +214,5 @@ else:raise SystemExit(4)
    assert (app/'VERSION').read_text()==v1+'\n' and key.read_bytes()==pub.read_bytes()
    assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n'
    for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
-  print(f'PASS signed alpha16→alpha17→alpha19→{target} on the same fixture router')
+  print(f'PASS signed alpha16→alpha17→alpha19→alpha20→{target} on the same fixture router')
  print('PASS: RPC→queued worker→real usign/ucode→TAR installer, local key, missing/changed signature or offer, channel, expiry, TLS redirect policy, hash, space, concurrent confirmation, rollback & confirmed version. No production release or real router used.')

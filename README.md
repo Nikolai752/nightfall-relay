@@ -5,7 +5,7 @@
 <h1 align="center">Nightfall Relay</h1>
 <p align="center"><b>Лёгкая панель управления Wi-Fi-ретранслятором и точкой доступа на OpenWrt.</b><br>Эстетика Windows 11 Fluent из Nightfall — с лёгкой диагностикой и часовой историей в RAM.</p>
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0--alpha20-7C9CFF?style=flat-square" alt="0.1.0-alpha20">
+  <img src="https://img.shields.io/badge/version-0.1.0--alpha21-7C9CFF?style=flat-square" alt="0.1.0-alpha21">
   <img src="https://img.shields.io/badge/OpenWrt-25.12.x-00B5E5?style=flat-square" alt="OpenWrt 25.12.x">
   <img src="https://img.shields.io/badge/LuCI-ucode-45B7A8?style=flat-square" alt="LuCI ucode">
   <img src="https://img.shields.io/badge/license-Apache%202.0-FFB86C?style=flat-square" alt="Apache 2.0">
@@ -13,7 +13,7 @@
 <p align="center"><a href="#возможности">Возможности</a> · <a href="#интерфейс">Интерфейс</a> · <a href="#установка">Установка</a> · <a href="#возврат-к-штатному-виду">Возврат</a> · <a href="#разработка-и-проверки">Разработка</a></p>
 
 > [!IMPORTANT]
-> **0.1.0-alpha20 — тестовая панель для ретранслятора, не прошивка.** Дайте клиенту своё имя один раз на RE3000: оно останется после закрытия браузера. По желанию имена подтверждённых клиентов можно читать с основного Nightfall по защищённому соединению. Без настройки связи панель работает локально. Эта ветка не переключает подписанный канал.
+> **0.1.0-alpha21 — тестовая панель для ретранслятора, не прошивка.** Дайте клиенту своё имя один раз на RE3000: оно останется после закрытия браузера. По желанию имена подтверждённых клиентов можно читать с основного Nightfall по защищённому соединению. Без настройки связи панель работает локально. Эта ветка не переключает подписанный канал.
 
 **[Полный справочник команд SSH, установки, диагностики, LED и обновлений](docs/COMMANDS.md)** · [Имена клиентов: настройка, отключение и ограничения](docs/DEVICE-NAMES.md) · [Подписанные обновления](docs/UPDATES.md) · [История версий](CHANGELOG.md)
 
@@ -127,13 +127,13 @@ Relay не перенастраивает сеть, firewall, DHCP или WDS и
 
 ### 1. Получите архив
 
-Для alpha20 используйте проверенный архив и контрольную сумму из одного успешного запуска CI этой ветки либо соберите их на компьютере (см. [раздел разработки](#разработка-и-проверки)). Не ищите alpha20 в штатном обновляторе до публикации и активации её подписанного манифеста.
+Для alpha21 используйте проверенный архив и контрольную сумму из одного успешного запуска CI этой ветки либо соберите их на компьютере (см. [раздел разработки](#разработка-и-проверки)). Не ищите alpha21 в штатном обновляторе до публикации и активации её подписанного манифеста.
 
-Для alpha20 имена файлов:
+Для alpha21 имена файлов:
 
 ```text
-nightfall-relay-0.1.0-alpha20.tar.gz
-nightfall-relay-0.1.0-alpha20.tar.gz.sha256
+nightfall-relay-0.1.0-alpha21.tar.gz
+nightfall-relay-0.1.0-alpha21.tar.gz.sha256
 ```
 
 Скопируйте оба файла в `/tmp` ретранслятора. Проверьте сумму по доверенному источнику. Учтите, что архив, собранный после правки документации, может иметь другую сумму — файл контрольной суммы должен относиться именно к полученному архиву.
@@ -142,9 +142,9 @@ nightfall-relay-0.1.0-alpha20.tar.gz.sha256
 
 ```sh
 cd /tmp &&
-sha256sum -c nightfall-relay-0.1.0-alpha20.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0-alpha20.tar.gz &&
-cd nightfall-relay-0.1.0-alpha20 &&
+sha256sum -c nightfall-relay-0.1.0-alpha21.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.0-alpha21.tar.gz &&
+cd nightfall-relay-0.1.0-alpha21 &&
 sh ./install.sh check &&
 sh ./install.sh install
 ```
@@ -163,15 +163,15 @@ ubus call nightfall.relay history '{}' | jsonfilter -e '@.state'
 
 Первые точки появятся после нескольких циклов, а часовой график заполнится постепенно. Полные снимки и история могут содержать имена, MAC, IP, SSID и события: обезличивайте вывод перед публикацией.
 
-### 3. Обновление с TAR alpha1–alpha19 до alpha20
+### 3. Обновление с TAR alpha1–alpha20 до alpha21
 
 Для прежней установки **именно через TAR Nightfall Relay**. На прежних сборках без подписанного обновлятора кнопки обновления ещё нет: сначала однократно выполните эту команду на RE3000, не на основном роутере.
 
 ```sh
 cd /tmp &&
-sha256sum -c nightfall-relay-0.1.0-alpha20.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0-alpha20.tar.gz &&
-cd nightfall-relay-0.1.0-alpha20 &&
+sha256sum -c nightfall-relay-0.1.0-alpha21.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.0-alpha21.tar.gz &&
+cd nightfall-relay-0.1.0-alpha21 &&
 sh ./install.sh check-upgrade &&
 sh ./install.sh upgrade
 ```
@@ -187,7 +187,7 @@ sh ./install.sh upgrade
 Если установлена штатная Bootstrap, зарегистрируйте тему и выберите `NightfallRelay` вручную в **Система → Система → Язык и стиль**:
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha20 &&
+cd /tmp/nightfall-relay-0.1.0-alpha21 &&
 sh ./install.sh register-theme
 ```
 
@@ -228,7 +228,7 @@ df -h /tmp /overlay
 ### Только исходный обзор, с сохранением отдельной панели
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha20 &&
+cd /tmp/nightfall-relay-0.1.0-alpha21 &&
 sh ./install.sh restore-overview
 ```
 
@@ -241,7 +241,7 @@ sh ./install.sh restore-overview
 3. Запустите:
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha20 &&
+cd /tmp/nightfall-relay-0.1.0-alpha21 &&
 sh ./install.sh remove
 ```
 

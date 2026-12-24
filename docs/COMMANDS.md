@@ -7,7 +7,7 @@
 На компьютере Windows в PowerShell:
 
 ```powershell
-ssh root@192.168.1.2
+ssh root@192.168.50.2
 ```
 
 Сверьте отпечаток SSH при первом соединении независимым способом. Не передавайте пароль в командной строке. На RE:
@@ -32,19 +32,19 @@ done
 Получите архив и его файл SHA-256 из одного одобренного выпуска. Сам по себе SHA рядом с недоверенным архивом не удостоверяет автора. Сравните с независимо доверенной суммой. Примеры Windows, после загрузки в текущий каталог:
 
 ```powershell
-Get-FileHash .\nightfall-relay-0.1.0-alpha20.tar.gz -Algorithm SHA256
-Get-Content .\nightfall-relay-0.1.0-alpha20.tar.gz.sha256
-scp .\nightfall-relay-0.1.0-alpha20.tar.gz .\nightfall-relay-0.1.0-alpha20.tar.gz.sha256 root@192.168.1.2:/tmp/
-ssh root@192.168.1.2
+Get-FileHash .\nightfall-relay-0.1.0-alpha21.tar.gz -Algorithm SHA256
+Get-Content .\nightfall-relay-0.1.0-alpha21.tar.gz.sha256
+scp .\nightfall-relay-0.1.0-alpha21.tar.gz .\nightfall-relay-0.1.0-alpha21.tar.gz.sha256 root@192.168.50.2:/tmp/
+ssh root@192.168.50.2
 ```
 
 На RE проверьте свободное место перед распаковкой:
 
 ```sh
 cd /tmp &&
-sha256sum -c nightfall-relay-0.1.0-alpha20.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0-alpha20.tar.gz &&
-cd nightfall-relay-0.1.0-alpha20
+sha256sum -c nightfall-relay-0.1.0-alpha21.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.0-alpha21.tar.gz &&
+cd nightfall-relay-0.1.0-alpha21
 ```
 
 После распаковки выполните один из двух сценариев. Для новой установки/переустановки того же выпуска сначала `check`:
@@ -77,8 +77,8 @@ ls -l /etc/nightfall-relay-leds.conf /etc/nightfall-relay-update.pub 2>/dev/null
 С ПК, для файлов, которые действительно существуют:
 
 ```powershell
-scp root@192.168.1.2:/etc/nightfall-relay-leds.conf .\
-scp root@192.168.1.2:/etc/nightfall-relay-update.pub .\
+scp root@192.168.50.2:/etc/nightfall-relay-leds.conf .\
+scp root@192.168.50.2:/etc/nightfall-relay-update.pub .\
 ```
 
 Не заменяйте существующий закреплённый ключ без контролируемой процедуры. /tmp очищается при перезапуске; статистику нельзя считать накопленной долговременной базой. Новые ручные имена клиентов сохраняются на RE3000; старые подписи этого браузера, сохранённые места, маска и оформление остаются его локальными настройками. См. [имена клиентов и подключение к основному роутеру](DEVICE-NAMES.md).
@@ -86,7 +86,7 @@ scp root@192.168.1.2:/etc/nightfall-relay-update.pub .\
 ## 3. Штатный и новый обзор, глобальная тема
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha20
+cd /tmp/nightfall-relay-0.1.0-alpha21
 sh ./install.sh restore-overview      # возвращает штатный Обзор, не удаляет отдельный Relay
 sh ./install.sh install               # вернуть карточки при той же установленной версии
 # Только если Bootstrap установлен, по желанию:
@@ -195,14 +195,14 @@ cd /tmp &&
 sha256sum -c nightfall-relay-0.1.0-alpha17.tar.gz.sha256 &&
 usign -V -m nightfall-relay-0.1.0-alpha17.tar.gz -x nightfall-relay-0.1.0-alpha17.tar.gz.sig -p /etc/nightfall-relay-update.pub
 ```
-Пример использует существующий подписанный релиз alpha17, а не неподписанный кандидат alpha20. Не устанавливайте архив при отсутствии/несовпадении требуемой официальной подписи. Для тестовой сборки без официальной подписи сверяйте независимо полученную от автора SHA-256. В карточке видны установленные/загруженные версии, отпечаток ключа, готовность утилит, срок предложения, RAM/overlay; после подтверждённого обновления переоткройте интерфейс кнопкой «Перезагрузить интерфейс».
+Пример использует существующий подписанный релиз alpha17, а не неподписанный кандидат alpha21. Не устанавливайте архив при отсутствии/несовпадении требуемой официальной подписи. Для тестовой сборки без официальной подписи сверяйте независимо полученную от автора SHA-256. В карточке видны установленные/загруженные версии, отпечаток ключа, готовность утилит, срок предложения, RAM/overlay; после подтверждённого обновления переоткройте интерфейс кнопкой «Перезагрузить интерфейс».
 
 ## 7. Удаление и восстановление
 
 Прежде всего выберите в LuCI прежнюю глобальную тему, например Bootstrap. Используйте архив **той же установленной версии**, его доверенную SHA-256 и распакованный каталог:
 
 ```sh
-cd /tmp/nightfall-relay-0.1.0-alpha20
+cd /tmp/nightfall-relay-0.1.0-alpha21
 sh ./install.sh remove
 ```
 

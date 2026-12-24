@@ -64,7 +64,7 @@ case "$*" in
  *) exit 1;;
 esac
 """,True)
- put('ignore','1\n')
+ put('ignore','0\n')
  put('bin/ip',"""#!/bin/sh
 case "$*" in
  '-4 addr show dev br-lan') echo '    inet 192.0.2.2/24 scope global br-lan';;
@@ -109,7 +109,8 @@ if __name__=='__main__':
   assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
   assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
   assert s['firmware']=='25.12.7' and s['kernel']=='6.12.122' and s['hostname']=='re-lab'
-  n=data['network'];assert n['device']=='br-lan' and n['bridge'] and n['ports']==3 and n['ipv4']==['192.0.2.2/24'] and n['ipv6']==['fd00:123::2/64','fe80::1/64'] and n['gateway4']=='192.0.2.1' and n['dhcp']=='disabled' and n['leases4'] is None
+  n=data['network'];assert n['device']=='br-lan' and n['bridge'] and n['ports']==3 and n['ipv4']==['192.0.2.2/24'] and n['ipv6']==['fd00:123::2/64','fe80::1/64'] and n['gateway4']=='192.0.2.1' and n['dhcp']=='configured' and n['leases4']==1
+  put('ignore','1\n');d=run(p);assert d['network']['dhcp']=='disabled' and d['network']['leases4'] is None and d['aps'][0]['clients'][0]['name'] is None and d['aps'][0]['clients'][0]['ip'] is None
   put('ignore','0\n');assert run(p)['network']['leases4']==1
   put('tmp/dhcp.leases','');assert run(p)['network']['leases4']==0
   (p/'tmp/dhcp.leases').unlink();assert run(p)['network']['leases4'] is None
@@ -117,7 +118,16 @@ if __name__=='__main__':
   assert run(p)['aps'][0]['clients'][0]['name'] is None
   put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {M} 192.0.2.8 two *\n')
   assert run(p)['aps'][0]['clients'][0]['name'] is None and run(p)['aps'][0]['clients'][0]['ip'] is None
-  put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {B} 192.0.2.7 two *\n');assert run(p)['aps'][0]['clients'][0]['ip'] is None
+  put('tmp/dhcp.leases',f'0 {M} 192.0.2.7 one *\n0 {B} 192.0.2.7 two *\n');assert run(p)['aps'][0]['clients'][0]['ip'] is None and run(p)['aps'][0]['clients'][0]['name'] is None
+  # The same reused IP with a different station MAC must never inherit the old label.
+  put('bin/i-ap',row.replace(M,B));put('tmp/dhcp.leases',f'{epoch+60} {M} 192.0.2.7 old-name *\n')
+  c=run(p)['aps'][0]['clients'][0];assert c['mac']==B and c['name'] is None and c['ip'] is None
+  put('tmp/dhcp.leases',f'{epoch-1} {M} 192.0.2.7 old-name *\n{epoch+60} {B} 192.0.2.7 * *\n')
+  c=run(p)['aps'][0]['clients'][0];assert c['mac']==B and c['name'] is None and c['ip']=='192.0.2.7'
+  put('tmp/dhcp.leases',f'0 {B} 192.0.2.7 one *\n0 {B} 192.0.2.7 * *\n');assert run(p)['aps'][0]['clients'][0]['name'] is None
+  put('tmp/dhcp.leases',f'0 {B} bad-ip invalid-name *\n');assert run(p)['aps'][0]['clients'][0]['name'] is None
+  put('tmp/dhcp.leases',f'0 {B} 192.0.2.7 one *\n'*4097);assert run(p)['aps'][0]['clients'][0]['name'] is None
+  put('bin/i-ap',row)
   put('bin/i-link','Not connected.\n')
   l=run(p)['links'][0]; assert l['status']=='down' and l['signal'] is None and l['seconds'] is None
   put('bin/i-dev',radio.replace('4addr: on','4addr: off'));assert run(p)['links'][0]['four']==False

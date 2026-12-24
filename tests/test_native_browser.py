@@ -13,7 +13,7 @@ from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
 v=(R/'VERSION').read_text().strip()
-p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
 stock=args.stock.resolve();shots=args.shots
 if shots: shots.mkdir(parents=True,exist_ok=True)
 uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
@@ -30,7 +30,7 @@ t,pth,_=fixture();sample=run(pth);t.cleanup()
 # parsed hardware fixture rather than a second UI implementation.
 sample['wirelessOk']=True;sample['system'].update(model='Cudy RE3000',hostname='RE3000',cpuTotal=80000,cpuIdle=65000,uptime=21912)
 link=sample['links'][0];link.update(ifname='phy1-sta0',ssid='Дом · 5 ГГц',signal=-61,rxPhy=720.6,txPhy=648.5,rxBytes=10000000,txBytes=5000000,seconds=9050)
-sample['network'].update(gateway4='192.0.2.1');sample['leds']='good';sample['ledNight']='23 7'
+sample['network'].update(gateway4='192.0.2.1',dhcp='disabled',leases4=None);sample['leds']='good';sample['ledNight']='23 7'
 aps=[]
 for j,(mhz,channel,n) in enumerate([(2412,1,3),(5180,36,5)]):
  clients=[dict(mac=f'02:00:00:00:{j:02x}:{i+1:02x}',name=['Датчик','Телефон','Планшет','Ноутбук','Телевизор'][i],ip=f'192.0.2.{10+5*j+i}',signal=-63+i,rxPhy=72.2+i*60,txPhy=65+i*60,seconds=2600+i*300) for i in range(n)]
@@ -60,7 +60,7 @@ class State:
    now=int(time.time());delta=[-61,-62,-63,-64,-63,-61,-59,-58,-60,-62,-59,-61];peer=link['ifname']+'|'+link['bssid']+'|5180'
    rows=[dict(epoch=now-(120-i)*30,uptime=12300+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=delta[i%len(delta)],noise=-95,snr=34,rxPhy=648.5-(i%4)*72.1,txPhy=432.3+(i%4)*72.1,state='up',ping='ok',latency=.5+(i%8)*.1,gateway='192.0.2.1') for i in range(121)]
    d=dict(version=1,state='ok',now=now,samples=rows,radios=[dict(phy=j,mhz=a['mhz'],noise=-94,busy=18+j*7) for j,a in enumerate(aps)],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=aps[1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up'),dict(epoch=now-170,previousEpoch=now-200,type='wds-down')])
-  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
+  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
   elif obj=='session' and meth=='access':d={'access':True}
   elif obj=='file' and meth=='list':d={'entries':[]}
   elif obj=='luci' and meth=='getFeatures':d={}
@@ -91,7 +91,15 @@ with tempfile.TemporaryDirectory() as td:
  from19=tmp/'from19';from19.mkdir()
  src=subprocess.check_output(['git','archive','f4d3cebfda08c6cec9c9ac711323e648bf1dfc61','payload'],cwd=R)
  with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from19,filter='data')
- state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'new':new};rendered={}
+ from20=tmp/'from20';from20.mkdir()
+ if os.environ.get('RELAY_ALPHA20_FIXTURE'):
+  archive=Path(os.environ['RELAY_ALPHA20_FIXTURE']);assert hashlib.sha256(archive.read_bytes()).hexdigest()=='db6dd9aee443872a47e3b5c50d6d5debc650f4d39f704cae760dd12953db22b5'
+  with tarfile.open(archive) as f:f.extractall(from20,filter='data')
+  from20=from20/'nightfall-relay-0.1.0-alpha20'
+ else:
+  src=subprocess.check_output(['git','archive','df4104638df241b6d5ceb2ba426604092f7b7a9c','payload'],cwd=R)
+  with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from20,filter='data')
+ state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'from20':from20,'new':new};rendered={}
  for key,base in roots.items():
   for route in ['overview','nightfall-relay']:
    rendered[key,route]=subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(base),str(stock),route,'1' if key in ('alpha16','old','owner18') else '0','0'])
@@ -131,7 +139,7 @@ with tempfile.TemporaryDirectory() as td:
   # revision and origin. Both route transitions are exercised. Owner and
   # alternate alpha18 have the same version but different actual assets.
   sizes=[(1280,916,'dark'),(1280,916,'light'),(390,844,'dark'),(390,844,'light'),(320,700,'dark'),(320,700,'light')]
-  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19'))):
+  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19','from20'))):
    for width,height,mode in sizes:
     context=browser.new_context(viewport={'width':width,'height':height},color_scheme=mode,locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
     def opened(route):
@@ -153,7 +161,7 @@ with tempfile.TemporaryDirectory() as td:
       const bg=el=>{for(let p=el;p;p=p.parentElement){let s=getComputedStyle(p).backgroundColor;let x=rgba(s);if(x.length===3 || x[3]===1)return s}return getComputedStyle(document.body).backgroundColor};
       return ['strong','time','.nr-min'].map(sel=>{const el=row.querySelector(sel);if(!el)throw Error('Missing journal '+sel);const c=getComputedStyle(el).color,b=bg(el),l=lum(rgba(c)),m=lum(rgba(b));return {selector:sel,fg:c,bg:b,ratio:(Math.max(l,m)+.05)/(Math.min(l,m)+.05)}});
      }""")
-    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19'}.get(predecessor,'0.1.0-alpha18')
+    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20'}.get(predecessor,'0.1.0-alpha18')
     if predecessor!='cold':
      state.current=predecessor;opened('overview')
      assert expected in page.locator('.nr-foot').inner_text()

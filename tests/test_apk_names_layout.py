@@ -16,7 +16,7 @@ key = "define Package/" + NAME + "/install\n"
 make = (ROOT / "Makefile").read_text()
 assert make.count(key) == 1
 body = make.split(key, 1)[1].split("\nendef", 1)[0]
-local = ["usr/libexec/rpcd/nightfall.relay.names", "usr/share/nightfall-relay/names.uc",
+local = ["lib/upgrade/keep.d/nightfall-relay", "usr/libexec/rpcd/nightfall.relay.names", "usr/share/nightfall-relay/names.uc",
          "usr/share/rpcd/acl.d/luci-app-nightfall-relay-names.json"]
 network = ["etc/init.d/nightfall-relay-names-sync", "usr/libexec/nightfall-relay-names-sync",
            "usr/share/nightfall-relay/names-sync.uc"]
@@ -35,4 +35,11 @@ with tempfile.TemporaryDirectory() as td:
     with tarfile.open(ROOT / "dist" / (package + ".tar.gz")) as archive:
         for name in local + network:
             assert archive.getmember(package + "/payload/" + name).isfile(), name
+        # Only the list of private paths is shipped, not runtime contents.
+        private=(ROOT/"payload/lib/upgrade/keep.d/nightfall-relay").read_text().splitlines()
+        assert private == ["/etc/nightfall-relay-names.json", "/etc/nightfall-relay-names-sync.json", "/etc/nightfall-relay-names-sync.ca", "/etc/nightfall-relay-leds.conf", "/etc/nightfall-relay-update.pub"]
+        for path in private:
+            assert package+"/payload"+path not in archive.getnames()
+            assert not (dest/path.lstrip("/")).exists()
+
 print("PASS: real package file layout, APK includes manual names but no auto-startable upstream worker; TAR retains both.")
