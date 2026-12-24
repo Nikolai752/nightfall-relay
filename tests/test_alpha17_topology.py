@@ -12,7 +12,9 @@ async def owner_visual(br,width):
   assert await card.locator('svg.nr-mini-trend path').count()==1
   assert 'L' in await card.locator('svg.nr-mini-trend path').get_attribute('d')
   assert await card.locator('.nr-num').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)>=23')
- for selector in ('.nr-secondary-grid > details','.nr-wifi-section','.nr-secondary.nr-links','.nr-updates-fold','.nr-map-diagnostics'):
+ assert await pg.locator('.nr-secondary-grid > button.nfr-section-trigger').count()==3
+ assert await pg.locator('.nr-secondary-grid details').count()==0
+ for selector in ('.nr-wifi-section','.nr-secondary.nr-links','.nr-updates-fold','.nr-map-diagnostics'):
   for fold in await pg.locator(selector).all():assert await fold.get_attribute('open') is None,selector
  chart=pg.locator('.nr-graph');period=chart.locator('.nr-segments')
  for name in ('5 мин','15 мин','1 час'):

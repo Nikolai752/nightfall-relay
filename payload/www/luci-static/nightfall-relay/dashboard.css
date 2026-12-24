@@ -506,13 +506,21 @@ body.nr-overview-active:has(.nr[data-theme="light"]){background:#eff3f8}
 .nr .nr-secondary .nr-heading .nr-min{font-size:11px;margin-top:1px}
 .nr .nr-secondary-grid>.nr-card:nth-child(2) .nr-glyph{background:var(--purple-bg);color:var(--violet)}
 .nr .nr-secondary-grid>.nr-card:nth-child(3) .nr-glyph{background:var(--teal-bg);color:var(--teal)}
-.nr .nr-secondary-grid>details:not([open])>summary::after{content:'⌄'}
 .nr .nr-secondary.nr-links,.nr .nr-secondary.nr-wifi-section,.nr .nr-updates-fold{margin:10px 0 0}
-.nr .nr-secondary-grid>details{padding:12px 15px}
-.nr .nr-secondary-grid>details .nr-heading h3{font-size:13px}.nr .nr-secondary-grid>details .nr-heading .nr-min{font-size:11px;margin-top:1px}.nr .nr-secondary-grid>details .nr-glyph{width:34px;height:34px}
-.nr .nr-secondary-grid>details>summary{display:flex;align-items:center;list-style:none;cursor:pointer}
-.nr .nr-secondary-grid>details>summary::-webkit-details-marker{display:none}
-.nr .nr-secondary-grid>details>summary::after{margin-left:auto;color:var(--dim)}
+.nr .nr-secondary-grid>.nfr-section-trigger{display:flex;align-items:center;gap:11px;min-height:54px;width:100%;padding:12px 15px;text-align:start;font:inherit;color:var(--ink);cursor:pointer}
+.nr .nfr-section-trigger .nr-glyph{width:34px;height:34px}
+.nr .nfr-section-trigger .nr-section-copy{display:grid;min-width:0;gap:1px}
+.nr .nfr-section-trigger .nr-section-label{font-size:13px;font-weight:690;line-height:1.35;color:var(--ink)}
+.nr .nfr-section-trigger .nr-min{font-size:11px;color:var(--dim);line-height:1.45}
+.nr .nfr-section-trigger .nr-section-arrow{width:16px;height:16px;margin-inline-start:auto;color:var(--dim)}
+.nr .nfr-section-trigger:hover .nr-section-arrow{color:var(--acc)}
+.nr .nfr-section-trigger:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.nr .nr-section-dialog .nr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.nr .nr-section-dialog .nr-identity{grid-template-columns:minmax(0,1fr);margin:0 0 5px}
+.nr .nr-section-dialog .nr-address{overflow-wrap:anywhere}
+.nr .nr-section-dialog .nr-night{margin:16px 0 0}
+.nr .nr-section-dialog .nr-night .nr-line{gap:7px}
+.nr .nr-section-dialog .nr-dialog-chart[hidden]{display:none}
 .nr .nr-updates-fold>.nr-update{border:0;box-shadow:none;padding:0;margin:0;background:none}
 .nr .nr-updates-fold>.nr-update>.nr-head{display:none}
 /* Detail dialog. */

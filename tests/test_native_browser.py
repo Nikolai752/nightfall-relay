@@ -8,7 +8,7 @@ import argparse, copy, hashlib, io, json, os, subprocess, tarfile, tempfile, thr
 from pathlib import Path
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
@@ -176,7 +176,69 @@ with tempfile.TemporaryDirectory() as td:
      else:assert b['y']>=a['y']+a['height']-4,(a,b)
      assert not errors,errors
      contrast=journal_contrast();assert all(x['ratio']>=4.5 for x in contrast),contrast
+    def check_section_dialogs(route,capture=False):
+     sections={'resources':('Ресурсы',('Процессор','Память','Температура','Хранилище')),
+               'lan':('Локальная сеть',('IPv4','IPv6','Шлюз LAN (IPv4)','DHCPv4')),
+               'leds':('Светодиоды',('Ночной режим светодиодов','Сохранить','Выключить ночной режим'))}
+     # Native keyboard-operable buttons rather than an inline details grid.
+     assert page.locator('.nr-secondary-grid .nfr-section-trigger').count()==3
+     scroll_cases=[]
+     for key,(title,expected_text) in sections.items():
+      trigger=page.locator(f'.nfr-section-trigger[data-section="{key}"]')
+      assert trigger.count()==1 and trigger.evaluate('el=>el.tagName')=='BUTTON'
+      assert trigger.get_attribute('aria-haspopup')=='dialog'
+      trigger.scroll_into_view_if_needed()
+      trigger.focus()
+      trigger.press('Enter')
+      dialog=page.get_by_role('dialog',name=title,exact=True)
+      dialog.wait_for(timeout=10000)
+      assert page.locator('dialog[open]').count()==1
+      assert dialog.evaluate('el=>el.contains(document.activeElement)')
+      assert dialog.locator('#nr-dialog-title').inner_text()==title
+      for label in expected_text:assert label.casefold() in dialog.inner_text().casefold(),(route,key,label,dialog.inner_text())
+      close=dialog.get_by_role('button',name='Закрыть окно',exact=True)
+      assert close.is_visible()
+      assert dialog.evaluate("""el=>{const r=el.getBoundingClientRect();return r.left>=-1 && r.top>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 && el.scrollWidth<=el.clientWidth+1}""")
+      # No horizontal clipping; if dialog has long content, a wheel event
+      # inside it scrolls that content (not the whole dashboard underneath).
+      # Preserve the actual dialog from the native UI: no style injection.
+      if capture and ((key=='leds' and width==1280 and mode=='dark') or (key=='resources' and width==390 and mode=='light')):
+       if shots:page.screenshot(path=str(shots/f'relay-{width}-{mode}-{key}-details.png'),animations='disabled')
+       if args.gallery:page.screenshot(path=str(args.gallery/f'{key}-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
+      overflow=dialog.evaluate("""el=>[el,...el.querySelectorAll('*')].map((n,i)=>({i,excess:n.scrollHeight-n.clientHeight,style:getComputedStyle(n).overflowY,client:n.clientHeight})).filter(o=>o.excess>4 && o.client>20 && /auto|scroll/.test(o.style)).sort((a,b)=>b.excess-a.excess)[0]||null""")
+      if overflow:
+       scroll_cases.append(key);background=page.evaluate('window.scrollY')
+       target=dialog if overflow['i']==0 else dialog.locator('*').nth(overflow['i']-1)
+       box=target.bounding_box()
+       assert box, (route,key,overflow)
+       page.mouse.move(max(box['x']+1,min(box['x']+box['width']/2,width-2)),max(box['y']+1,min(box['y']+box['height']/2,height-2)))
+       page.mouse.wheel(0,min(400,overflow['excess']))
+       assert target.evaluate('el=>new Promise(resolve=>{let attempts=0;const timer=setInterval(()=>{if(el.scrollTop>0||++attempts>30){clearInterval(timer);resolve(el.scrollTop>0)}},30)})'),(route,key,overflow)
+       assert abs(page.evaluate('window.scrollY')-background)<=1,(route,key)
+       assert close.evaluate("el=>{const r=el.getBoundingClientRect();return r.top>=-1&&r.bottom<=innerHeight+1}"),(route,key,'Close button must remain accessible while scrolled')
+      # A detail that is rebuilt by the poll must not lose keyboard focus.
+      # Use the actual snapshot interval, not a mock call into the UI.
+      if key=='lan' and predecessor=='owner18' and width==1280 and mode=='dark':
+       hint=dialog.locator('.nr-hint > summary').first
+       oldfoot=page.locator('.nr-foot').inner_text();hint.focus();hint.press('Enter')
+       expect(hint).to_be_focused();expect(dialog.locator('.nr-hint[open]')).to_have_count(1)
+       page.wait_for_function("old=>document.querySelector('.nr-foot').innerText!==old",arg=oldfoot,timeout=10000)
+       expect(hint).to_be_focused();expect(dialog.locator('.nr-hint[open]')).to_have_count(1)
+       print(f'PASS LAN focus/open hint survived actual polling on {route}',flush=True)
+      # Tab and reverse Tab remain in the modal, including the night schedule
+      # controls; no focus escape to the dashboard around it.
+      for k in ('Tab','Tab','Shift+Tab','Shift+Tab'):
+       page.keyboard.press(k);assert dialog.evaluate('el=>el.contains(document.activeElement)'),(route,key,k)
+      if key=='lan':close.click()
+      else:page.keyboard.press('Escape')
+      expect(dialog).not_to_be_visible();expect(page.locator('dialog[open]')).to_have_count(0)
+      expect(trigger).to_be_focused()
+      assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+     if width==320:assert 'resources' in scroll_cases,(route,scroll_cases)
+     page.evaluate('window.scrollTo(0,0)')
+     print(f'PASS sections {route} {width} {mode}: 3 modal buttons, actual contents, scroll={scroll_cases}, keyboard trap and restored focus',flush=True)
     check_owner_design()
+    check_section_dialogs('nightfall-relay')
     opened('overview');check_owner_design()
     if predecessor=='owner18':print(f'{v} journal contrast {width}/{mode}: {journal_contrast()}',flush=True)
     if predecessor=='owner18' and shots:
@@ -187,6 +249,7 @@ with tempfile.TemporaryDirectory() as td:
      if width<400:page.screenshot(path=str(shots/f'relay-{width}-{mode}-full.png'),full_page=True,animations='allow')
      if args.gallery and width in (1280,390):
       page.screenshot(path=str(args.gallery/f'{"overview" if width==1280 else "mobile"}-{v.split("-")[-1]}-{mode}.png'),full_page=width==1280,animations='allow')
+    check_section_dialogs('overview',capture=predecessor=='owner18')
     page.locator('.nr-map-flow').click();dialog=page.get_by_role('dialog');dialog.wait_for()
     modal=dialog.locator('.nr-modal-map')
     assert 'Основной роутер' in modal.inner_text() and 'Дом · 5 ГГц' in modal.inner_text(),modal.inner_text()

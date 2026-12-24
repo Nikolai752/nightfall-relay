@@ -36,18 +36,23 @@ async def main():
   br=await pw.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
   for width in [320,390,1280]:
    ctx,pg,err=await new(br,width)
-   await pg.locator('.nr-network > summary').click();await pg.locator('.nr-wifi-section>summary').click()
+   await pg.locator('.nr-wifi-section>summary').click()
    await pg.evaluate('m.block=true');await pg.clock.run_for(6000);assert await pg.evaluate('m.waiter!==null')
    privacy=pg.get_by_role('button',name='Скрыть MAC и адреса');await privacy.click()
    raw=await pg.locator('.nr').inner_text();assert await privacy.get_attribute('aria-pressed')=='true';assert mac not in raw and '192.0.2.2/24' not in raw
-   vals=await pg.locator('.nr-network .nr-address').all_text_contents()
+   await pg.locator('button[data-section=lan]').click();dialog=pg.get_by_role('dialog');await dialog.wait_for()
+   vals=await dialog.locator('.nr-address').all_text_contents()
    assert vals==['•.•.•.•','••::••','••::••','••::••'],vals
+   await pg.keyboard.press('Escape');await dialog.wait_for(state='hidden')
    await pg.get_by_role('button',name='Для скриншота').click()
    rendered=await pg.locator('.nr').inner_text()
    for value in (s['aps'][0]['clients'][0]['name'],s['aps'][0]['ssid'],s['links'][0]['ssid'],s['system']['hostname']):
     if value:assert value not in rendered,(width,value)
    assert await pg.get_by_text('Клиент 1',exact=True).is_visible()
+   await pg.locator('button[data-section=lan]').click();await dialog.wait_for();masked=await dialog.inner_text();assert not any(addr in masked for addr in ('192.0.2.2/24','2001:db8::17/64','2001:db8::abcd:ef12/64'))
    await pg.evaluate('()=>{m.block=false;m.waiter()}');await pg.clock.run_for(50)
+   vals=await dialog.locator('.nr-address').all_text_contents();assert vals==['•.•.•.•','••::••','••::••','••::••'],vals
+   await pg.keyboard.press('Escape');await dialog.wait_for(state='hidden')
    # Leave screenshot/privacy mode before entering a private name.
    await privacy.click();await pg.get_by_role('button',name='Поиск места').click()
    save=pg.get_by_role('button',name='Запомнить место');assert await save.is_disabled()
