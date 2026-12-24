@@ -485,9 +485,7 @@ body.nr-overview-active:has(.nr[data-theme="light"]){background:#eff3f8}
 .nr .nr-tip.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Event timeline. */
 .nr .nr-map-journal{padding:18px 22px;display:flex;flex-direction:column}
-.nr .nr-map-journal>summary{display:block;pointer-events:none;list-style:none}
-.nr .nr-map-journal>summary::-webkit-details-marker{display:none}
-.nr .nr-map-journal>summary::after{display:none}
+.nr .nr-map-journal>.nr-journal-heading{display:block}
 .nr .nr-map-journal .nr-journal-content{max-height:330px;padding-top:14px}
 .nr .nr-map-journal .nr-event-list{max-height:none;overflow:visible;margin:0}
 .nr .nr-map-journal .nr-event{display:grid;grid-template-columns:40px 9px minmax(0,1fr);gap:0 11px;border:0;padding:0 0 16px;position:relative;align-items:start}
@@ -614,3 +612,97 @@ body.nr-overview-active > header > a.nr-nav-brand,body.nr-overview-active > head
  .nr .nr-map-bands[data-band-count="1"]{grid-template-columns:minmax(0,1fr)}
  .nr .nr-map-bands>.nr-k{justify-self:start}
 }
+/* Alpha22 observability: measured local-band traffic and RAM connection timeline. */
+.nr .nr-band-rates{display:flex;gap:4px;white-space:nowrap;font-size:10px;color:var(--dim);margin-left:auto}
+.nr .nr-band-rate-key{font-size:10px;color:var(--dim);text-align:right}
+.nr .nr-band-rate.rx{color:var(--map-rx)}.nr .nr-band-rate.tx{color:var(--map-tx)}
+.nr .nr-map{grid-template-columns:minmax(0,1.08fr) minmax(0,1.33fr) minmax(0,1fr) minmax(20px,.36fr) minmax(0,1.42fr)}
+.nr .nr-event-filters{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}.nr .nr-event-filters button{min-height:26px;font-size:11px;padding:3px 8px}.nr .nr-event-filters button[aria-pressed=true]{background:var(--blue-bg);color:var(--acc)}
+.nr .nr-event-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px;border:1px solid var(--edge);background:var(--alt);border-radius:8px}.nr .nr-event-stats dd{font-weight:700;font-size:15px;overflow-wrap:anywhere}.nr .nr-event-stats dt{font-size:10px}
+.nr .nr-name-provenance,.nr .nr-client-timeline{border:1px solid var(--edge);border-radius:12px;padding:12px;background:var(--alt);margin:10px 0}.nr .nr-name-provenance .nr-line{flex-wrap:wrap;gap:6px}.nr .nr-name-provenance strong{display:block;margin:7px 0 3px}
+.nr .nr-timeline-scroll{overflow-x:auto;margin:10px 0}.nr .nr-timeline-track{display:flex;gap:2px;min-width:max-content}.nr .nr-timeline-cell{min-width:5px;flex:1;height:14px;border:1px dashed var(--dim);border-radius:2px}.nr .nr-timeline-cell[class~="2-4"]{background:var(--violet);border-color:transparent}.nr .nr-timeline-cell[class~="5"]{background:var(--map-rx);border-color:transparent}.nr .nr-timeline-cell[class~="6"]{background:var(--teal);border-color:transparent}.nr .nr-timeline-keys{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}.nr .nr-timeline-events{padding:0;list-style:none;color:var(--dim);font-size:12px}
+@media(max-width:650px){.nr .nr-map{grid-template-columns:minmax(0,1fr) minmax(0,.84fr) minmax(0,1fr)}.nr .nr-map-band{display:grid;grid-template-columns:17px minmax(0,1fr) auto 12px}.nr .nr-map-band .nr-band-rates{grid-column:2/4;grid-row:2;margin:0}.nr .nr-map-band .next{grid-column:4;grid-row:1}.nr .nr-band-rate-key{grid-column:1/-1}.nr .nr-event-stats dd{font-size:13px}}
+
+@media(max-width:980px){.nr .nr-map-band{display:grid;grid-template-columns:17px minmax(0,1fr) auto 12px}.nr .nr-map-band>.nr-band-rates{grid-column:2/4;grid-row:2;margin:0;font-size:10px}.nr .nr-map-band .next{grid-column:4;grid-row:1}}
+
+.nr .nr-source-badge{display:inline-block;font-size:10px;color:var(--dim);line-height:1.3}.nr .nr-source-badge.upstreamDHCP,.nr .nr-source-badge.upstreamManual{color:var(--acc)}.nr .nr-source-badge.manual{color:var(--teal)}.nr .nr-timeline-track{gap:1px;min-width:0}.nr .nr-timeline-cell{min-width:1.5px}
+/* Maintenance: verified stages are distinguished from pending work. */
+.nr .nr-update-checklist{display:grid;gap:6px;list-style:none;padding:0;margin:12px 0;color:var(--ink)}
+.nr .nr-update-checklist li{display:flex;align-items:flex-start;gap:7px;line-height:1.45;color:var(--ink);font-size:13px;margin:0;padding:0}
+.nr .nr-check-mark{display:grid;place-items:center;flex:0 0 20px;height:20px;border-radius:50%;font-weight:750;background:var(--alt);border:1px solid var(--edge);color:var(--dim)}
+.nr .nr-update-checklist .verified .nr-check-mark{background:var(--blue-bg);color:var(--ink);border-color:var(--acc)}
+.nr .nr-maintenance-card{border:1px solid var(--edge);border-radius:11px;background:var(--alt);padding:12px;margin:10px 0 0;color:var(--ink);min-width:0}
+.nr .nr-maintenance-card .nr-line{gap:7px;flex-wrap:wrap;justify-content:flex-start}
+.nr .nr-maintenance-value{display:block;font-size:20px;line-height:1.4;margin:8px 0 3px;overflow-wrap:anywhere}
+.nr .nr-maintenance-card p{margin:6px 0}
+.nr .nr-maintenance-stats{margin:8px 0 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.nr .nr-maintenance-stats .nr-cell{min-width:0;overflow-wrap:anywhere}
+@media(max-width:650px){.nr .nr-maintenance-card{padding:10px}.nr .nr-maintenance-stats{grid-template-columns:minmax(0,1fr)}.nr .nr-maintenance-value{font-size:18px}.nr .nr-update-checklist li{font-size:12px}}
+/* Native thin scrollbar treatment on Relay scrollables only, including nested dialogs. */
+.nr{--nr-scroll-thumb:#778697;--nr-scroll-active:#47596c}
+.nr[data-theme="dark"]{--nr-scroll-thumb:#8191a4;--nr-scroll-active:#b9c9dc}
+.nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report){scrollbar-width:thin;scrollbar-color:var(--nr-scroll-thumb) transparent}
+.nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report):is(:hover,:focus-within){scrollbar-color:var(--nr-scroll-active) transparent}
+@supports selector(::-webkit-scrollbar){
+ .nr .nr-band-dialog .nr-band-modal-list{scrollbar-width:auto;scrollbar-color:auto}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report){scrollbar-width:auto;scrollbar-color:auto}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report):is(:hover,:focus-within){scrollbar-color:auto}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar-track,.nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar-corner{background:transparent}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar-thumb{background:var(--nr-scroll-thumb);border-radius:8px;min-height:24px}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar-thumb:hover,.nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report):focus-within::-webkit-scrollbar-thumb{background:var(--nr-scroll-active)}
+ .nr :is(.nr-dialog,.nr-dialog *,.nr-event-list,.nr-journal-content,.nr-map-bands,.nr-report)::-webkit-scrollbar-button{display:none;width:0;height:0}
+}
+.nr .nr-band-dialog .nr-band-modal-list{padding-inline-end:6px}
+.nr .nr-dialog :is(.nr-event-list,.nr-journal-content),.nr .nr-map-journal .nr-journal-content{padding-inline-end:6px}
+/* The main maintenance decision stays visible; diagnostic detail is opt-in. */
+.nr .nr-update-technical{padding:7px 8px;border:1px solid var(--edge);border-radius:9px;margin:8px 0;color:var(--ink)}
+.nr .nr-update-technical>summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:28px;padding:4px;line-height:1.4}
+.nr .nr-update-actions>button{word-break:normal;overflow-wrap:normal;white-space:normal;justify-content:center;text-align:center}
+@media(max-width:650px){.nr .nr-update-actions>button{flex:1 1 130px;min-width:0}.nr .nr-update-actions .nr-update-install{flex:1 1 100%;order:-1}.nr .nr-update-technical .nr-update-readiness{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Bootstrap forces the viewport scrollbar even beneath a top-layer modal.
+   Freeze only the inert background; the active Relay dialog keeps its 6px bar. */
+html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:has(.nr .nr-dialog[open]){overflow:hidden;overscroll-behavior:none}
+
+/* Legend samples match the displayed timeline segments (text remains high contrast). */
+.nr .nr-timeline-keys .nr-chip:nth-child(1)::before{background:var(--violet)}
+.nr .nr-timeline-keys .nr-chip:nth-child(2)::before{background:var(--map-rx)}
+.nr .nr-timeline-keys .nr-chip:nth-child(3)::before{background:var(--teal)}
+.nr .nr-timeline-keys .nr-chip:nth-child(4)::before{background:transparent;border:1px dashed var(--dim);border-radius:1px}
+
+.nr .nr-timeline-events li{color:var(--ink)}
+/* Narrow dialogs must fit the kicker, wrapped Back action and fixed close button
+   even when the platform font has wider Cyrillic glyphs. */
+@media(max-width:650px){
+ .nr .nr-dialog-head{gap:8px;min-width:0}
+ .nr .nr-dialog-head .nr-kicker{flex:1 1 0;min-width:0;overflow-wrap:anywhere;gap:4px}
+ .nr .nr-dialog-head .nr-kicker::before{flex:0 0 12px;width:12px}
+ .nr .nr-dialog-head .nr-band-back{flex:0 1 auto;min-width:0;max-width:50%;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:center;justify-content:center;line-height:1.25}
+ .nr .nr-dialog-head h2{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:360px){.nr .nr-dialog-head .nr-kicker{font-size:9px;letter-spacing:.08em}}
+/* Safari standalone/PWA can expose notch and home-indicator insets. Keep the
+   sticky close control inside the safe region as browser chrome changes. */
+.nr{--nr-safe-top:env(safe-area-inset-top,0px);--nr-safe-bottom:env(safe-area-inset-bottom,0px);--nr-safe-left:env(safe-area-inset-left,0px);--nr-safe-right:env(safe-area-inset-right,0px)}
+@media(max-width:650px){
+ .nr .nr-dialog-head{z-index:5}
+ .nr .nr-dialog .nr-close{width:44px;height:44px;min-width:44px;min-height:44px}
+ .nr .nr-dialog:not(.nr-update-dialog){scroll-padding-block-start:calc(var(--nr-safe-top) + 60px);scroll-padding-block-end:var(--nr-safe-bottom)}
+ .nr .nr-dialog:not(.nr-update-dialog) .nr-dialog-head{padding-block-start:var(--nr-safe-top)}
+ .nr .nr-dialog:not(.nr-update-dialog) .nr-dialog-frame{padding-block-end:calc(13px + var(--nr-safe-bottom));padding-inline-start:max(13px,var(--nr-safe-left));padding-inline-end:max(13px,var(--nr-safe-right))}
+ .nr .nr-band-dialog .nr-band-modal-list{max-height:max(100px,calc(100dvh - 185px - var(--nr-safe-top) - var(--nr-safe-bottom)))}
+ .nr .nr-band-dialog .nr-band-modal-list.paged{max-height:max(100px,calc(100dvh - 240px - var(--nr-safe-top) - var(--nr-safe-bottom)))}
+ .nr .nr-update-dialog{--nr-safe-block:max(var(--nr-safe-top),var(--nr-safe-bottom));max-height:calc(100dvh - 24px - var(--nr-safe-block) - var(--nr-safe-block))}
+}
+/* Journal footer follows the card bottom on desktop; the event list remains
+   its own bounded scroller. The static help stays outside that scroller. */
+.nr .nr-map-journal>.nr-journal-heading{padding-inline-end:52px;min-height:44px}
+.nr .nr-map-journal>.nr-journal-help{position:static;height:0;margin:0;flex:none}
+.nr .nr-map-journal>.nr-journal-help>summary{position:absolute;inset-block-start:18px;inset-inline-end:22px;display:grid;place-items:center;width:44px;height:44px;min-width:44px;cursor:pointer;border-radius:9px;color:var(--dim);pointer-events:auto;z-index:3}
+.nr .nr-map-journal>.nr-journal-help>summary:hover,.nr .nr-map-journal>.nr-journal-help[open]>summary{color:var(--acc);background:var(--alt)}
+.nr .nr-map-journal>.nr-journal-help[open]>p{position:absolute;inset-block-start:68px;inset-block-end:auto;inset-inline:14px;max-width:none;z-index:6;overflow-wrap:anywhere}
+.nr .nr-map-journal>.nr-event-filters{flex:none}
+.nr .nr-map-journal>.nr-journal-content{flex:0 1 auto;min-height:0;margin-block-end:16px}
+.nr .nr-map-journal>.nr-event-stats{flex:none;min-width:0;margin-block-start:auto}
+@media(max-width:850px){.nr .nr-map-journal>.nr-journal-content{margin-block-end:10px}.nr .nr-map-journal>.nr-event-stats{margin-block-start:0}}
+@media(max-width:650px){.nr .nr-map-journal>.nr-journal-help>summary{inset-block-start:15px;inset-inline-end:13px}.nr .nr-map-journal>.nr-journal-help[open]>p{inset-block-start:65px;inset-inline:10px}}

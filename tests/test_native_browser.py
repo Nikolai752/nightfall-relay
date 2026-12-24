@@ -12,8 +12,10 @@ from playwright.sync_api import sync_playwright, expect
 from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
-v=(R/'VERSION').read_text().strip()
-p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
+v=(R/'VERSION').read_text().strip();ui_revision=v+'-r2'
+def asset_requested(urls,filename,revision):
+ return any(urlsplit(q).path.endswith('/'+filename) and urlsplit(q).query=='v='+revision for q in urls)
+p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20','from21','from22'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
 stock=args.stock.resolve();shots=args.shots
 if shots: shots.mkdir(parents=True,exist_ok=True)
 uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
@@ -36,6 +38,18 @@ for j,(mhz,channel,n) in enumerate([(2412,1,3),(5180,36,5)]):
  clients=[dict(mac=f'02:00:00:00:{j:02x}:{i+1:02x}',name=['Датчик','Телефон','Планшет','Ноутбук','Телевизор'][i],ip=f'192.0.2.{10+5*j+i}',signal=-63+i,rxPhy=72.2+i*60,txPhy=65+i*60,seconds=2600+i*300) for i in range(n)]
  aps.append(dict(ifname=f'phy{j}-ap0',bssid=f'02:00:00:cd:aa:{j+1:02x}',phy=j,ssid='Дом',mhz=mhz,channel=channel,stationsOk=True,limited=False,width=20 if j==0 else 80,clients=clients))
 sample['aps']=aps
+# Gallery uses neutral synthetic examples of all three name origins. The
+# fixture remains the fixed TEST-NET / locally administered MAC dataset.
+# No user records, screenshots or router connection are used.
+if args.gallery:
+ sample['network'].update(dhcp='disabled',leases4=None)
+ sample['system'].update(routerTime='22:41',historyBytes=44*1024,historyLimitBytes=768*1024)
+ gallery_names={}
+ for j,a in enumerate(aps):
+  for i,c in enumerate(a['clients']):
+   if not (j==1 and i==3):gallery_names[c['mac']]=c['name']
+   c['ip']=None
+   c['name']=None # RE DHCP disabled; only manual/confirmed remote cache can label it
 
 class State:
  def __init__(self):self.current='old';self.legacy_template=False;self.n=0;self.requests=[];self.manual={};self.upstream={};self.empty_band=None;self.name_writes=0;self.branch03=False;self.link_down=False
@@ -55,12 +69,21 @@ class State:
     arg=req['params'][3];self.name_writes+=1
     if arg['name']:self.manual[arg['mac']]=arg['name']
     else:self.manual.pop(arg['mac'],None)
+   if args.gallery and self.current=='new':
+    local={aps[j]['clients'][0]['mac'] for j in range(len(aps))}
+    self.manual.update({mac:name for mac,name in gallery_names.items() if mac in local})
+    self.upstream.update({mac:{'dhcp':{'name':name,'expires':int(time.time())+284}} for mac,name in gallery_names.items() if mac not in local})
    d=dict(ok=True,now=int(time.time()),manual=dict(self.manual),upstream=self.upstream)
   elif obj=='nightfall.relay' and meth in ('history','clientHistory'):
    now=int(time.time());delta=[-61,-62,-63,-64,-63,-61,-59,-58,-60,-62,-59,-61];peer=link['ifname']+'|'+link['bssid']+'|5180'
    rows=[dict(epoch=now-(120-i)*30,uptime=12300+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=delta[i%len(delta)],noise=-95,snr=34,rxPhy=648.5-(i%4)*72.1,txPhy=432.3+(i%4)*72.1,state='up',ping='ok',latency=.5+(i%8)*.1,gateway='192.0.2.1') for i in range(121)]
+   if meth=='clientHistory':
+    arg=req['params'][3];m=arg['mac'];target=next((ap for ap in aps if any(c['mac']==m for c in ap['clients'])),aps[1]);cur=target['mhz'];other=2412 if cur==5180 else 5180
+    for i,row in enumerate(rows):
+     freq=other if i<40 else cur;iface='phy0-ap0' if freq==2412 else 'phy1-ap0';row.update(id=iface+'|'+m+'|'+str(freq),ifname=iface,freq=freq,gap=i in (0,40,70,71),reason='normal')
+     if i==70:row.update(id=None,freq=None,signal=None,rxPhy=None,txPhy=None)
    d=dict(version=1,state='ok',now=now,samples=rows,radios=[dict(phy=j,mhz=a['mhz'],noise=-94,busy=18+j*7) for j,a in enumerate(aps)],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=aps[1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up'),dict(epoch=now-170,previousEpoch=now-200,type='wds-down')])
-  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
+  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21','from22':'0.1.0-alpha22','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
   elif obj=='session' and meth=='access':d={'access':True}
   elif obj=='file' and meth=='list':d={'entries':[]}
   elif obj=='luci' and meth=='getFeatures':d={}
@@ -99,7 +122,13 @@ with tempfile.TemporaryDirectory() as td:
  else:
   src=subprocess.check_output(['git','archive','df4104638df241b6d5ceb2ba426604092f7b7a9c','payload'],cwd=R)
   with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from20,filter='data')
- state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'from20':from20,'new':new};rendered={}
+ from21=tmp/'from21';from21.mkdir()
+ src=subprocess.check_output(['git','archive','19a8655582117d51b752f76d7cc7fa6f4f805c1b','payload'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from21,filter='data')
+ from22=tmp/'from22';from22.mkdir()
+ src=subprocess.check_output(['git','archive','0f7c5b58e2874032586e80f1396ff2cfc11ce7b5','payload'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from22,filter='data')
+ state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'from20':from20,'from21':from21,'from22':from22,'new':new};rendered={}
  for key,base in roots.items():
   for route in ['overview','nightfall-relay']:
    rendered[key,route]=subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(base),str(stock),route,'1' if key in ('alpha16','old','owner18') else '0','0'])
@@ -139,7 +168,7 @@ with tempfile.TemporaryDirectory() as td:
   # revision and origin. Both route transitions are exercised. Owner and
   # alternate alpha18 have the same version but different actual assets.
   sizes=[(1280,916,'dark'),(1280,916,'light'),(390,844,'dark'),(390,844,'light'),(320,700,'dark'),(320,700,'light')]
-  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19','from20'))):
+  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19','from20','from21','from22'))):
    for width,height,mode in sizes:
     context=browser.new_context(viewport={'width':width,'height':height},color_scheme=mode,locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
     def opened(route):
@@ -161,10 +190,17 @@ with tempfile.TemporaryDirectory() as td:
       const bg=el=>{for(let p=el;p;p=p.parentElement){let s=getComputedStyle(p).backgroundColor;let x=rgba(s);if(x.length===3 || x[3]===1)return s}return getComputedStyle(document.body).backgroundColor};
       return ['strong','time','.nr-min'].map(sel=>{const el=row.querySelector(sel);if(!el)throw Error('Missing journal '+sel);const c=getComputedStyle(el).color,b=bg(el),l=lum(rgba(c)),m=lum(rgba(b));return {selector:sel,fg:c,bg:b,ratio:(Math.max(l,m)+.05)/(Math.min(l,m)+.05)}});
      }""")
-    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20'}.get(predecessor,'0.1.0-alpha18')
+    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21','from22':'0.1.0-alpha22'}.get(predecessor,'0.1.0-alpha18')
     if predecessor!='cold':
      state.current=predecessor;opened('overview')
      assert expected in page.locator('.nr-foot').inner_text()
+     if predecessor=='from22':
+      assert page.locator('.nr').get_attribute('data-relay-ui')==v
+      assert page.locator('.nr').get_attribute('data-relay-ui-revision') is None
+      assert asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',v)
+      assert asset_requested(page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)"),'overview.js','nightfall-'+v)
+      opened('nightfall-relay');assert page.locator('.nr').get_attribute('data-relay-ui')==v
+      assert asset_requested(page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)"),'overview.js','nightfall-'+v)
      oldrev=page.evaluate('L.env.resource_version')
      oldcontrast=fork_contrast() if predecessor=='owner18' else None
      if predecessor=='owner18':print(f'owner18 old journal contrast {width}/{mode}: {journal_contrast()}',flush=True)
@@ -172,15 +208,19 @@ with tempfile.TemporaryDirectory() as td:
     else:oldrev=None;oldcontrast=None
     state.current='new';i=len(state.requests);opened('nightfall-relay')
     assert v in page.locator('.nr-foot').inner_text()
-    assert v in page.locator('#nr-css').get_attribute('href')
-    assert any('overview.js?v=nightfall-'+v in q for q in state.requests[i:]),state.requests[i:]
-    assert any('dashboard.css?v='+v in q for q in state.requests[i:]),state.requests[i:]
+    assert asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
+    assert asset_requested(state.requests[i:],'overview.js','nightfall-'+ui_revision),state.requests[i:]
+    assert asset_requested(state.requests[i:],'dashboard.css',ui_revision),state.requests[i:]
     if oldrev is not None:assert oldrev==page.evaluate('L.env.resource_version')
     assert not any('menu-bootstrap.js?v=nightfall-' in q for q in state.requests)
     def check_owner_design():
      assert page.locator('#nr-css').count()==1
-     assert page.locator('#nr-css').get_attribute('data-relay-ui')==v
+     assert page.locator('#nr-css').get_attribute('data-relay-ui')==ui_revision
      assert page.locator('.nr').get_attribute('data-relay-ui')==v
+     assert page.locator('.nr').get_attribute('data-relay-ui-revision')==ui_revision
+     urls=page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)")
+     assert asset_requested(urls,'overview.js','nightfall-'+ui_revision),urls
+     assert asset_requested(urls,'dashboard.css',ui_revision),urls
      assert fork_contrast()>=3.0
      if oldcontrast is not None:assert fork_contrast()>oldcontrast
      assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
@@ -291,6 +331,11 @@ with tempfile.TemporaryDirectory() as td:
       key=rows.first.get_attribute('data-detail');rows.first.press('Enter');expect(page.locator('dialog[open]')).to_have_count(1)
       back=dialog.get_by_role('button',name='Назад к списку',exact=True);expect(back).to_be_visible()
       assert not dialog.locator('.nr-band-modal-list').count()
+      expect(dialog.locator('.nr-name-provenance')).to_be_visible()
+      dialog.get_by_role('button',name='1 час',exact=True).click();expect(dialog.locator('.nr-client-timeline .nr-timeline-cell')).to_have_count(121)
+      expect(dialog.locator('.nr-timeline-events li')).to_have_count(1);expect(dialog.locator('.nr-timeline-cell.unknown')).not_to_have_count(0)
+      for label2,count2 in [('5 мин',11),('15 мин',31)]:
+       dialog.get_by_role('button',name=label2,exact=True).click();expect(dialog.locator('.nr-client-timeline .nr-timeline-cell')).to_have_count(count2)
       back.press('Enter')
       expect(title).to_have_text('Клиенты · '+label)
       expect(dialog.locator('button[data-detail="'+key+'"]')).to_be_focused()
@@ -310,9 +355,15 @@ with tempfile.TemporaryDirectory() as td:
       assert page.locator('.nr-wifi-section').get_attribute('open')==before
      page.evaluate('window.scrollTo(0,0)')
     check_owner_design()
+    def check_observability():
+     journal=page.locator('.nr-map-journal');expect(journal.locator('.nr-event-stats')).to_be_visible();expect(journal.locator('.nr-event.join')).to_be_visible()
+     journal.locator('button[data-filter="wds"]').click();expect(journal.locator('.nr-event.join')).to_have_count(0);expect(journal.locator('.nr-event.wds-down')).to_be_visible()
+     journal.locator('button[data-filter="clients"]').click();expect(journal.locator('.nr-event.wds-down')).to_have_count(0);expect(journal.locator('.nr-event.join')).to_be_visible();journal.locator('button[data-filter="all"]').click()
+     expect(page.locator('.nr-band-rate')).to_have_count(4);assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    check_observability()
     check_band_dialogs('nightfall-relay')
     check_section_dialogs('nightfall-relay')
-    opened('overview');check_owner_design()
+    opened('overview');check_owner_design();check_observability()
     if predecessor=='owner18':print(f'{v} journal contrast {width}/{mode}: {journal_contrast()}',flush=True)
     if predecessor=='owner18' and shots:
      # Wait for an actual second snapshot so directional traffic is live;
@@ -338,22 +389,36 @@ with tempfile.TemporaryDirectory() as td:
     page.keyboard.press('Escape');assert dialog.count()==0 or not dialog.is_visible()
     if predecessor=='owner18' and shots and width==390:
      if page.locator('.nr-wifi-section').get_attribute('open') is None: page.locator('.nr-wifi-section > summary').click()
-     page.get_by_role('button',name='Подробнее: Планшет',exact=True).first.click();page.get_by_role('dialog').wait_for()
+     if args.gallery:
+      # Select the specific band with a synthetic upstream DHCP label, not
+      # the local DHCP sample used by the earlier gallery.
+      client=page.locator('.nr-wifi-section button[data-detail="client|phy1-ap0|'+aps[1]['clients'][1]['mac']+'"]')
+      expect(client.get_by_text('Телефон',exact=True)).to_be_visible(timeout=10000)
+     else: client=page.get_by_role('button',name='Подробнее: Планшет',exact=True).first
+     client.click();d=page.get_by_role('dialog');d.wait_for()
+     if args.gallery:expect(d.locator('.nr-name-provenance').get_by_text('DHCP основного роутера',exact=True)).to_be_visible()
      page.screenshot(path=str(shots/f'relay-{width}-{mode}-client-details.png'),animations='disabled')
-     if args.gallery:page.screenshot(path=str(args.gallery/f'modal-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
+     if args.gallery:
+      page.screenshot(path=str(args.gallery/f'modal-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
+      d.get_by_role('button',name='1 час',exact=True).click()
+      timeline=d.locator('.nr-client-timeline')
+      expect(timeline.locator('.nr-timeline-cell')).to_have_count(121)
+      expect(timeline.locator('.nr-timeline-events li')).to_have_count(1)
+      timeline.scroll_into_view_if_needed()
+      page.screenshot(path=str(args.gallery/f'timeline-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
      page.keyboard.press('Escape')
     assert not errors,errors
     context.close();print(f'PASS {predecessor} → {v}, {width} {mode}: both native routes, owner design, fresh JS/CSS, responsive, WDS and per-band dialogs',flush=True)
   # Simulate the remaining mixed-assets class: an old style/link already
   # occupies #nr-css when the new native module starts. It must not be trusted
   # merely because its element ID matches. Seed old stylesheet + loader cache.
-  for stale_tag in ('style','link'):
+  for predecessor,stale_tag in [(pred,tag) for pred in ('owner18','from22') for tag in ('style','link')]:
    context=browser.new_context(viewport={'width':1280,'height':916},color_scheme='dark',locale='ru-RU');page=context.new_page()
-   state.current='owner18';page.goto(base+'overview');page.locator('.nr-map-flow').wait_for(timeout=15000)
+   state.current=predecessor;page.goto(base+'overview');page.locator('.nr-map-flow').wait_for(timeout=15000)
    stale_url=page.locator('#nr-css').evaluate('el=>el.href')
-   args_inject={'tag':stale_tag,'url':stale_url}
+   args_inject={'tag':stale_tag,'url':stale_url,'revision':v if predecessor=='from22' else '0.1.0-alpha18'}
    page.add_init_script(script="const old = "+json.dumps(args_inject)+"""; document.addEventListener('DOMContentLoaded',()=>{
-    const el=document.createElement(old.tag);el.id='nr-css';el.dataset.relayUi='0.1.0-alpha18';
+    const el=document.createElement(old.tag);el.id='nr-css';el.dataset.relayUi=old.revision;
     if(old.tag==='link'){el.rel='stylesheet';el.href=old.url}else{el.textContent='.nr-map-fork,.nr-branch-line{border-width:99px!important;stroke-width:99px!important}'}
     if(!document.getElementById('nr-css')){document.head.append(el);window.mixedFixtureInjected=true}
    },{once:true})""")
@@ -361,14 +426,15 @@ with tempfile.TemporaryDirectory() as td:
    page.wait_for_function("document.querySelector('#nr-css')?.sheet != null")
    assert page.evaluate('window.mixedFixtureInjected') is True
    assert page.locator('#nr-css').count()==1 and page.locator('#nr-css').evaluate('el=>el.tagName')=='LINK'
-   assert page.locator('#nr-css').get_attribute('data-relay-ui')==v and v in page.locator('#nr-css').get_attribute('href')
+   assert page.locator('#nr-css').get_attribute('data-relay-ui')==ui_revision and asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
    assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
    assert page.locator('.nr').get_attribute('data-relay-ui')==v
-   context.close();print(f'PASS mixed cache: stale {stale_tag} replaced by current release CSS',flush=True)
+   assert page.locator('.nr').get_attribute('data-relay-ui-revision')==ui_revision
+   context.close();print(f'PASS mixed cache: {predecessor} stale {stale_tag} replaced by current release CSS',flush=True)
   # Optional theme is a real second native LuCI header/footer path, too.
   context=browser.new_context(viewport={'width':1280,'height':916},color_scheme='dark',locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)));state.current='new'
   page.goto(base+'overview?fixture-theme=relay');page.locator('.nr-map-flow').wait_for(timeout=15000);page.locator('header .nr-nav-mark').wait_for(timeout=10000);page.wait_for_function('window.L.loaded===true')
-  assert v in page.locator('.nr-foot').inner_text() and v in page.locator('#nr-css').get_attribute('href')
+  assert v in page.locator('.nr-foot').inner_text() and asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
   assert page.locator('link[href*="nightfall-relay/cascade.css"]').count()==1
   assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not errors,errors
   context.close();print('PASS: native Nightfall Relay global theme entrypoint + stock Bootstrap fallback imports')

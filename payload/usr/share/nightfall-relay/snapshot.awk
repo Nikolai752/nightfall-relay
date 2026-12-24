@@ -116,6 +116,21 @@ function network(    d,s,c,a,hw,state,nv4,nv6,v4,v6,port,ports,po,gw,dhcp,v6mode
  leaseAuthority=(dhcp=="configured")
  return "{\"device\":"q(d)",\"mac\":"str(hw)",\"state\":"str(state)",\"bridge\":"(br!=""?"true":"false")",\"ports\":"num(ports)",\"ipv4\":["v4"],\"ipv6\":["v6"],\"gateway4\":"str(gw)",\"dhcp\":"q(dhcp)",\"dhcp6\":"str(v6mode)",\"ra\":"str(ramode)",\"leases4\":"(dhcp=="configured"&&leasesAvailable?num(leaseCount+0):"null")"}"
 }
+# BusyBox stock OpenWrt does not provide stat. Metadata-only ls, no
+# symlink following or read of the history contents. Keep cap equal to sampler.
+function history_usage(    d,l,a){
+ if(sysroot!=""&&sysroot!~/^\/[a-zA-Z0-9_\/.-]+$/)return "null"
+ d=sysroot "/tmp/nightfall-relay-history"
+ l=firstcmd("ls -ldn " d " 2>/dev/null");fields(l,a)
+ if(a[1]!="drwx------" || a[3]!="0")return "null"
+ l=firstcmd("ls -ldn " d "/samples.tsv 2>/dev/null");fields(l,a)
+ if(a[1]!="-rw-------" || a[3]!="0" || a[5]!~/^[0-9]+$/ || a[5]+0>786432)return "null"
+ return countnum(a[5])
+}
+function router_time(    t){
+ if(epoch!~/^[0-9]+$/ || epoch+0<1577836800 || epoch+0>2147483647)return "null"
+ t=strftime("%H:%M",epoch+0);return t~/^[0-2][0-9]:[0-5][0-9]$/?q(t):"null"
+}
 function sys(    up,f,l,a,k,total,idle,mem,avail,model,df,z,t,typ,temp,tempname,thermal,path,r4,i,n,cpuok){
   up=one(sysroot "/proc/uptime");fields(up,a);up=a[1]
   f=sysroot "/proc/stat";if((getline l <f)>0){n=fields(l,a);if(a[1]=="cpu" && n>=5){total=0;for(k=2;k<=n && k<=9;k++) total+=a[k];idle=a[5]+a[6];cpuok=(total>0)}} close(f)
@@ -128,7 +143,7 @@ function sys(    up,f,l,a,k,total,idle,mem,avail,model,df,z,t,typ,temp,tempname,
     if(tempname=="" || typ~/^[cC][pP][uU]|^[sS][oO][cC]/){temp=t/1000;tempname=typ;if(typ~/^[cC][pP][uU]|^[sS][oO][cC]/)break}
   }
   f=sysroot "/proc/net/route";while((getline l<f)>0){fields(l,a);if(a[1]=="Iface")routeok=1; if(a[2]=="00000000"&&a[4]~/[13579bdfBDF]$/)r4=1}close(f)
-  return "{\"model\":"str(model)",\"hostname\":"str(one(sysroot "/proc/sys/kernel/hostname"))",\"kernel\":"str(one(sysroot "/proc/sys/kernel/osrelease"))",\"firmware\":"str(osrelease())",\"board\":"str(one(sysroot "/tmp/sysinfo/board_name"))",\"uptime\":"num(up)",\"cpuTotal\":"(cpuok?sprintf("%.0f",total):"null")",\"cpuIdle\":"(cpuok?sprintf("%.0f",idle):"null")",\"memKiB\":"num(mem)",\"availableKiB\":"num(avail)",\"overlayKiB\":"num(disk)",\"overlayAvailableKiB\":"num(freeDisk)",\"tempC\":"num(temp)",\"sensor\":"str(tempname)",\"ipv4Default\":"(r4?"true":routeok?"false":"null")"}"
+  return "{\"routerTime\":"router_time()",\"historyBytes\":"history_usage()",\"historyLimitBytes\":786432,\"model\":"str(model)",\"hostname\":"str(one(sysroot "/proc/sys/kernel/hostname"))",\"kernel\":"str(one(sysroot "/proc/sys/kernel/osrelease"))",\"firmware\":"str(osrelease())",\"board\":"str(one(sysroot "/tmp/sysinfo/board_name"))",\"uptime\":"num(up)",\"cpuTotal\":"(cpuok?sprintf("%.0f",total):"null")",\"cpuIdle\":"(cpuok?sprintf("%.0f",idle):"null")",\"memKiB\":"num(mem)",\"availableKiB\":"num(avail)",\"overlayKiB\":"num(disk)",\"overlayAvailableKiB\":"num(freeDisk)",\"tempC\":"num(temp)",\"sensor\":"str(tempname)",\"ipv4Default\":"(r4?"true":routeok?"false":"null")"}"
 }
 BEGIN{
  for(i=0;i<32;i++)ctl[sprintf("%c",i)]=sprintf("\\u%04x",i)

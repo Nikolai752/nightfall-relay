@@ -75,10 +75,13 @@ esac
 """,True)
  put('bin/ls',"""#!/bin/sh
 case "$*" in
+ '-ldn '*'/samples.tsv') sed -n '2p' "$CASE/history-stat";;
+ '-ldn '*) sed -n '1p' "$CASE/history-stat";;
  '-1 /sys/class/net/br-lan/brif') printf '%s\n' eth0 phy0-ap0 phy1-sta0;;
  *) exit 1;;
 esac
 """,True)
+ put('history-stat','drwx------ 2 0 0 64 Jan 1 00:00 private\n-rw------- 1 0 0 12345 Jan 1 00:00 samples.tsv\n')
  put('bin/i-dev',radio);put('bin/i-link',sta);put('bin/i-ap',row);put('bin/i-peer',f'Station {B} (on phy2-sta9)\n connected time: 123 seconds\n')
  put('bin/iw','''#!/bin/sh
 case "$*" in
@@ -92,9 +95,9 @@ esac
  put('bin/df','#!/bin/sh\nprintf "%s\\n" "Filesystem 1K-blocks Used Available Use% Mounted on" "/dev/mtdblock8 6000 700 5300 12% /overlay"\n',True)
  put('tmp/dhcp.leases',f'{epoch+60} {M} 192.0.2.7 lab-tablet *\n')
  return t,p,put
-def run(p):
- env=dict(os.environ,PATH=str(p/'bin')+':'+os.environ['PATH'],CASE=str(p),LC_ALL='C')
- args=shlex.split(os.environ.get('TEST_AWK','awk'))+['-v','sysroot='+str(p),'-v','epoch='+str(epoch),'-f',str(A),'/dev/null']
+def run(p,tz='MSK-3',when=epoch):
+ env=dict(os.environ,PATH=str(p/'bin')+':'+os.environ['PATH'],CASE=str(p),LC_ALL='C',TZ=tz)
+ args=shlex.split(os.environ.get('TEST_AWK','awk'))+['-v','sysroot='+str(p),'-v','epoch='+str(when),'-f',str(A),'/dev/null']
  return json.loads(subprocess.check_output(args,env=env))
 if __name__=='__main__':
  t,p,put=fixture()
@@ -107,6 +110,13 @@ if __name__=='__main__':
   assert c['ip']=='192.0.2.7' and (c['rxBytes'],c['txBytes'])==(3907281712,6287925561)
   assert (p/'iw-calls').read_text().splitlines()==['dev test-ap station dump']
   assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
+  assert s['routerTime']=='11:00' and s['historyBytes']==12345 and s['historyLimitBytes']==786432
+  dst='EST5EDT,M3.2.0/2,M11.1.0/2'
+  assert run(p,dst,1800000021)['system']['routerTime']=='03:00'
+  assert run(p,dst,1815811221)['system']['routerTime']=='04:00'
+  assert run(p,when=0)['system']['routerTime'] is None
+  for dmode,fmode,uid,size,expect in [('drwx------','-rw-------','0',0,0),('drwx------','-rw-------','0',786432,786432),('drwx------','-rw-------','0',786433,None),('lrwxrwxrwx','-rw-------','0',1,None),('drwx------','lrwxrwxrwx','0',1,None),('drwx------','-rw-r--r--','0',1,None),('drwx------','-rw-------','1000',1,None)]:
+   put('history-stat',f'{dmode} 2 0 0 64 Jan 1 00:00 private\n{fmode} 1 {uid} 0 {size} Jan 1 00:00 samples.tsv\n');assert run(p)['system']['historyBytes']==expect
   assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
   assert s['firmware']=='25.12.7' and s['kernel']=='6.12.122' and s['hostname']=='re-lab'
   n=data['network'];assert n['device']=='br-lan' and n['bridge'] and n['ports']==3 and n['ipv4']==['192.0.2.2/24'] and n['ipv6']==['fd00:123::2/64','fe80::1/64'] and n['gateway4']=='192.0.2.1' and n['dhcp']=='configured' and n['leases4']==1

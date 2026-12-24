@@ -293,7 +293,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -337,19 +337,28 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21) ;;
+  0.1.0-alpha22)
+   # Explicit manual-only correction of the exact owner-tested alpha22 build.
+   [ "$(cat "$BASE/payload/usr/share/nightfall-relay/VERSION")" = "$OLD" ] && [ -z "${RELAY_UPDATE_LOCK_HELD:-}" ] || fail 'Переход между сборками alpha22 доступен только вручную.';;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
  case "$OLD" in
   0.1.0-alpha6) set -- "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-signed.sha256" ;;
   0.1.0-alpha18) set -- "$BASE/upgrade/$OLD-owner.sha256" "$BASE/upgrade/$OLD-other.sha256" ;;
+  0.1.0-alpha22) set -- "$BASE/upgrade/0.1.0-alpha22-test-a419.sha256" ;;
   *) set -- "$BASE/upgrade/$OLD.sha256" ;;
  esac
  for candidate in "$@";do
   if matches_manifest "$candidate";then OLDLIST=$candidate;break;fi
  done
  [ -n "$OLDLIST" ] || fail "Файлы версии $OLD изменены, отсутствуют или смешаны из разных сборок."
+ # A package with unchanged runtime bytes is not a correction. Refuse even
+ # the known test predecessor rather than claiming a meaningless migration.
+ if [ "$OLD" = 0.1.0-alpha22 ] && ( cd "$BASE/payload" && sha256sum -c "$OLDLIST" >/dev/null 2>&1 ); then
+  fail 'Тестовая и целевая сборки alpha22 совпадают; переход не требуется.'
+ fi
  if [ ! -e "$ROOT/$MENU" ] && awk -v d="$MENU" '$2==d{f=1} END{exit !f}' "$OLDLIST";then PRESERVE_STOCK=1;fi
 fi
 # Do not operate through a file symlink or change peer packages. OpenWrt standard shared directories
@@ -433,7 +442,7 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -499,7 +508,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

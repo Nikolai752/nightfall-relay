@@ -15,7 +15,7 @@ async def new(br,width,historyKind='none',four=True):
   data.links[0].four=four;
   window.m={data,hidden:false,calls:0,block:false,waiter:null,historyKind,update:{state:'unconfigured',current:'0.1.0-alpha21',configured:false,canUpdate:false,error:'key_missing'}};
   Object.defineProperty(document,'hidden',{get:()=>m.hidden});window.visibility=h=>{m.hidden=h;document.dispatchEvent(new Event('visibilitychange'))};
-  const get=()=>{let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;d.links[0].rxBytes+=500000*m.calls;return d};
+  const get=()=>{let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;if(d.links[0])d.links[0].rxBytes+=500000*m.calls;return d};
   const rpc={declare:s=>async(...args)=>{
    if(s.object==='session')return true;
    if(s.object==='nightfall.relay.names')return {ok:true,manual:{},upstream:{},now:Math.floor(Date.now()/1000)};
@@ -84,10 +84,11 @@ async def main():
   await pg.evaluate("()=>{m.data.links[0].bssid='02:00:00:00:00:CC';visibility(false)}");await pg.clock.run_for(50)
   assert not await pg.get_by_text('Сигнал от основного роутера слабый уже больше минуты.',exact=True).is_visible()
   await pg.clock.run_for(65000);assert await pg.get_by_text('Сигнал от основного роутера слабый уже больше минуты.',exact=True).is_visible()
-  await pg.evaluate("m.update={state:'success',current:'0.1.0-alpha22',configured:true,canUpdate:true,version:'0.1.0-alpha22',sha256:'a'.repeat(64),keySha256:'b'.repeat(64),expires:1900000000,notes:'test'}")
+  await pg.evaluate("m.update={state:'success',current:'0.1.0-alpha23',configured:true,canUpdate:true,version:'0.1.0-alpha23',sha256:'a'.repeat(64),keySha256:'b'.repeat(64),expires:1900000000,notes:'test'}")
   await pg.locator('.nr-updates-fold > summary').click();await pg.locator('.nr-update').get_by_role('button',name='Обновить статус').click()
-  assert '0.1.0-alpha22' in await pg.locator('.nr-update').inner_text() and 'Интерфейс · Nightfall Relay 0.1.0-alpha21' in await pg.locator('.nr-foot').inner_text()
+  assert '0.1.0-alpha23' in await pg.locator('.nr-update').inner_text() and 'Интерфейс · Nightfall Relay 0.1.0-alpha22' in await pg.locator('.nr-foot').inner_text()
   assert await pg.get_by_role('button',name='Перезагрузить интерфейс').is_enabled()
+  await pg.locator('.nr-update-technical > summary').click()
   assert await pg.locator('.nr-update').get_by_text('b'*64,exact=True).is_visible()
   assert not err,err;await ctx.close()
   ctx,pg,err=await new(br,390,'unknown',False);await pg.clock.run_for(7000)

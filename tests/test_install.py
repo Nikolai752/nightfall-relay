@@ -246,14 +246,14 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # The two known user fork artifacts and verified signed-updater alpha6.
- for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16',''),('0.1.0-alpha17',''),('0.1.0-alpha18','-owner'),('0.1.0-alpha18','-other'),('0.1.0-alpha19',''),('0.1.0-alpha20','')]:
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16',''),('0.1.0-alpha17',''),('0.1.0-alpha18','-owner'),('0.1.0-alpha18','-other'),('0.1.0-alpha19',''),('0.1.0-alpha20',''),('0.1.0-alpha21','')]:
   oldbase='nightfall-relay-'+prior
   oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
   if prior=='0.1.0-alpha20' and os.environ.get('RELAY_ALPHA20_FIXTURE'):
    oldtar=pathlib.Path(os.environ['RELAY_ALPHA20_FIXTURE'])
-  elif prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16','0.1.0-alpha17','0.1.0-alpha19','0.1.0-alpha20'):
+  elif prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16','0.1.0-alpha17','0.1.0-alpha19','0.1.0-alpha20','0.1.0-alpha21'):
    oldsrc=d/(prior+variant+'-source');oldsrc.mkdir()
-   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','0.1.0-alpha17':'9031941','0.1.0-alpha19':'f4d3cebfda08c6cec9c9ac711323e648bf1dfc61','0.1.0-alpha20':'df4104638df241b6d5ceb2ba426604092f7b7a9c'}[prior]
+   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','0.1.0-alpha17':'9031941','0.1.0-alpha19':'f4d3cebfda08c6cec9c9ac711323e648bf1dfc61','0.1.0-alpha20':'df4104638df241b6d5ceb2ba426604092f7b7a9c','0.1.0-alpha21':'19a8655582117d51b752f76d7cc7fa6f4f805c1b'}[prior]
    if prior=='0.1.0-alpha15' and variant=='-unsigned':ref='911ce937c7fa705bce4b32ed999c5ed4c4fd5030'
    blob=subprocess.check_output(['git','archive',ref],cwd=R)
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
@@ -262,6 +262,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   if prior=='0.1.0-alpha15':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()==('6d0d6ce59f31ba2cdbceb3dd4f4832fa058bc4d557399220bab8d23ce0c1dccc' if variant=='-unsigned' else '5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727')
   if prior=='0.1.0-alpha16':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73'
   if prior=='0.1.0-alpha17':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72'
+  if prior=='0.1.0-alpha21':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='884aaaf260b881ded4ef63e05b740ea5e60fde447865488a7ff44e99dfcda8cb'
   if prior=='0.1.0-alpha20':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='db6dd9aee443872a47e3b5c50d6d5debc650f4d39f704cae760dd12953db22b5'
   if prior=='0.1.0-alpha19':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='7506c1800563555cb8c710edd67a634b85de6b9a2e05a6b7d579a66ce7a6d350'
   if prior=='0.1.0-alpha18':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=={'-owner':'99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed','-other':'56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a'}[variant]
@@ -274,11 +275,11 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   hist=history_dir/'samples.tsv';hist.write_text('preserve history')
   night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
   hasled=prior!='0.1.0-alpha6'
-  namesactive=prior=='0.1.0-alpha20'
+  namesactive=prior in ('0.1.0-alpha20','0.1.0-alpha21')
   service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled,led_async_stop=hasled,names_running=namesactive,names_registered=namesactive,names_enabled=namesactive,names_cached=namesactive)
   saved=snap()
   calls=len(service_state()['calls']);run('check-upgrade');assert saved==snap() and len(service_state()['calls'])==calls
-  if prior in ('0.1.0-alpha17','0.1.0-alpha18','0.1.0-alpha19','0.1.0-alpha20'):
+  if prior in ('0.1.0-alpha17','0.1.0-alpha18','0.1.0-alpha19','0.1.0-alpha20','0.1.0-alpha21'):
    # Neither a local edit nor swapping one exact file from the other alpha18
    # build is authorized. No payload, owner settings, or services may change.
    csspath=root/'www/luci-static/nightfall-relay/dashboard.css';original=csspath.read_bytes()
@@ -316,6 +317,51 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  assert st['led_enabled'] and not st['led_running'] and 'leds:start' not in st['calls'][calls:]
  assert st['names_enabled'] and not st['names_running'] and 'names:start' not in st['calls'][calls:]
  run('remove');assert before==snap()
+ # Fully disabled/stopped opt-in services stay disabled through alpha21→alpha22.
+ subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,capture_output=True,check=True)
+ service_change(led_running=False,led_registered=False,led_enabled=False,names_running=False,names_registered=False,names_enabled=False)
+ calls=len(service_state()['calls']);run('upgrade');st=service_state()
+ assert not any(st[key] for key in ('led_running','led_enabled','names_running','names_enabled'))
+ assert not any(x in ('leds:start','names:start') for x in st['calls'][calls:]);run('remove');assert before==snap()
+ # Exact same-version correction is only for the owner-tested a419 alpha22.
+ source=d/'alpha22-a419-source';source.mkdir()
+ blob=subprocess.check_output(['git','archive','0f7c5b58e2874032586e80f1396ff2cfc11ce7b5'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
+ subprocess.run(['sh','scripts/build.sh'],cwd=source,check=True,capture_output=True)
+ oldtar=source/'dist'/(base+'.tar.gz');assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='a419ee6de4286a174651ace751d6116ede01a90b7e0eb518f8f51cc0692977a8'
+ oldroot=d/'alpha22-a419';oldroot.mkdir()
+ with tarfile.open(oldtar) as old:old.extractall(oldroot,filter='data')
+ original22=oldroot/base
+ manifests={line.split()[1]:line.split()[0] for line in (R/'upgrade/0.1.0-alpha22-test-a419.sha256').read_text().splitlines()}
+ assert manifests=={str(f.relative_to(original22/'payload')):hashlib.sha256(f.read_bytes()).hexdigest() for f in (original22/'payload').rglob('*') if f.is_file()}
+ changed=[path for path,h in manifests.items() if hashlib.sha256((pp/'payload'/path).read_bytes()).hexdigest()!=h]
+ assert len(changed)>=2,'shipped r2 must have distinct runtime bytes (no meaningless same-version update)'
+ for mode in ('running','enabled-stopped','disabled'):
+  subprocess.run(['sh','install.sh','install'],cwd=original22,env=oldenv,capture_output=True,check=True)
+  active=mode=='running';enabled=mode!='disabled'
+  service_change(led_running=active,led_registered=active,led_enabled=enabled,led_async_stop=active,names_running=active,names_registered=active,names_enabled=enabled,names_cached=active)
+  hist=history_dir/'samples.tsv';hist.write_text('preserve a419 RAM history')
+  night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
+  saved=snap();calls=len(service_state()['calls']);run('check-upgrade');assert saved==snap() and len(service_state()['calls'])==calls
+  # Inherited signed-updater lock, even on the correct FD, cannot use this exception.
+  res=subprocess.run(['sh','-c','exec 9>>"$RELAY_TEST_ROOT/tmp/nightfall-relay-update/lock"; flock -n 9 || exit 99; RELAY_UPDATE_LOCK_HELD=1 sh ./install.sh upgrade'],cwd=pp,env=oldenv,capture_output=True)
+  assert res.returncode!=0 and res.returncode!=99 and saved==snap() and len(service_state()['calls'])==calls
+  if active:
+   leaf=root/changed[0];prior=leaf.read_bytes()
+   for data in (prior+b'/* local edit */',(pp/'payload'/changed[0]).read_bytes()):
+    leaf.write_bytes(data);edited=snap();run('check-upgrade',False);run('upgrade',False);assert edited==snap() and len(service_state()['calls'])==calls
+   leaf.write_bytes(prior);assert saved==snap()
+   fake=bin/'mv';failmark=d/'a419-rename-fail';fake.write_text('#!/bin/sh\ncase "$2" in */'+changed[-1]+') if [ ! -e "'+str(failmark)+'" ];then touch "'+str(failmark)+'";exit 1;fi;;esac\nexec /bin/mv "$@"\n');fake.chmod(0o755)
+   run('upgrade',False);assert failmark.exists() and saved==snap();fake.unlink();failmark.unlink()
+   for failure in ('names:stop','names:clear','names:start','leds:stop','leds:start','rpcd:restart'):
+    fail_once(failure);run('upgrade',False);assert saved==snap() and service_state()['led_running'] and service_state()['names_running'],failure
+  run('upgrade');assert hist.read_text()=='preserve a419 RAM history' and night.read_text()=='23 7\n'
+  assert service_state()['led_running']==active and service_state()['led_enabled']==enabled and service_state()['names_running']==active and service_state()['names_enabled']==enabled
+  assert all(f.stat().st_mode&0o777==0o600 for f in private_names)
+  # The exact final same-version package is not an allowed predecessor.
+  final=snap();calls=len(service_state()['calls']);run('check-upgrade',False);run('upgrade',False);assert final==snap() and len(service_state()['calls'])==calls
+  run('remove');night.unlink();assert before==snap()
+ print('PASS exact manual a419→r2; mixed/modified/final/inherited refusal, rollback, private data and service states preserved')
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()

@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory() as td:
  run('sh',p/'install.sh','install',env=rootenv)
  for k in ['network','dhcp','wireless']:(root/'etc/config'/k).write_text('must stay unchanged\n')
  night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
+ owner_config={root/'etc'/n:'synthetic private '+n for n in ('nightfall-relay-names.json','nightfall-relay-names-sync.json','nightfall-relay-names-sync.ca')}
+ for file,value in owner_config.items():file.write_text(value);file.chmod(0o600)
+ def owner_intact():return all(file.read_text()==value and file.stat().st_mode&0o777==0o600 for file,value in owner_config.items())
  hist=root/'tmp/nightfall-relay-history/samples.tsv';hist.parent.mkdir(mode=0o700);hist.write_text('keep history\n')
  # The new write method accepts only one exact object, canonical string
  # hours and optional verified session field; malformed input cannot reach shell.
@@ -181,11 +184,11 @@ else:raise SystemExit(4)
  for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
  assert key.read_bytes()==pub.read_bytes()
  assert not (root/'etc/rc.d/S95nightfall-relay-update-job').exists();assert not list(ud.glob('.work.*'))
- assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n'
+ assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n' and owner_intact()
  if not previous and not variant:
   # The same router just installed the exact alpha17 runtime. Reload the installed
   # worker/RPC exactly as LuCI does and deliver a newly signed alpha19 candidate.
-  for v1 in ('0.1.0-alpha19','0.1.0-alpha20',target):
+  for v1 in ('0.1.0-alpha19','0.1.0-alpha20','0.1.0-alpha21',target):
    reload_worker();future=t/('next'+v1)
    if v1=='0.1.0-alpha19':
     future.mkdir();blob=run('git','archive','f4d3cebfda08c6cec9c9ac711323e648bf1dfc61',cwd=R).stdout
@@ -202,6 +205,11 @@ else:raise SystemExit(4)
     with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
     run('sh','scripts/build.sh',cwd=future)
     assert fh(future/'dist'/f'nightfall-relay-{v1}.tar.gz')=='db6dd9aee443872a47e3b5c50d6d5debc650f4d39f704cae760dd12953db22b5'
+   elif v1=='0.1.0-alpha21':
+    future.mkdir();blob=run('git','archive','19a8655582117d51b752f76d7cc7fa6f4f805c1b',cwd=R).stdout
+    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
+    run('sh','scripts/build.sh',cwd=future)
+    assert fh(future/'dist'/f'nightfall-relay-{v1}.tar.gz')=='884aaaf260b881ded4ef63e05b740ea5e60fde447865488a7ff44e99dfcda8cb'
    else:shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
    assert (future/'VERSION').read_text()==v1+'\n' and (future/'payload/usr/share/nightfall-relay/VERSION').read_text()==v1+'\n'
    shutil.copyfile(pub,future/'release-key.pub');run('sh','scripts/build.sh',cwd=future)
@@ -210,9 +218,30 @@ else:raise SystemExit(4)
    (t/'fixture-offer').write_text(f'https://github.com/Nikolai752/nightfall-relay/releases/download/v{v1}/nightfall-relay-{v1}.tar.gz\n'+str(archive.relative_to(t))+'\n')
    shutil.rmtree(meta);run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
    install={'version':v1,'sha256':expected};assert recheck()['state']=='available'
+   if v1==target:
+    # Force a rename failure on the final alpha21→alpha22 step. All old owned
+    # paths, private files and RAM history must still have their original bytes.
+    prior={str(x.relative_to(root)):x.read_bytes() for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
+    mark.touch();sh(b/'mv','#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ -f '+quote(str(mark))+' ];then rm '+quote(str(mark))+';exit 1;fi;;esac\nexec '+quote(real_mv)+' "$@"\n')
+    assert rpc_call('install',install)['accepted'];assert job(False)['error']=='install_failed'
+    assert all((root/f).read_bytes()==value for f,value in prior.items()) and owner_intact()
+    (b/'mv').unlink();assert recheck()['state']=='available'
    assert rpc_call('install',install)['accepted'];s=job();assert s['state']=='success' and s['current']==v1,s
    assert (app/'VERSION').read_text()==v1+'\n' and key.read_bytes()==pub.read_bytes()
-   assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n'
+   assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n' and owner_intact()
    for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
-  print(f'PASS signed alpha16→alpha17→alpha19→alpha20→{target} on the same fixture router')
+  print(f'PASS signed alpha16→alpha17→alpha19→alpha20→alpha21→{target} on the same fixture router')
+  # Recreate the exact already-installed a419 images on the simulated root.
+  # A signed final alpha22 offer must remain CURRENT, never enter install.
+  original=t/'a419-source';original.mkdir();blob=run('git','archive','0f7c5b58e2874032586e80f1396ff2cfc11ce7b5',cwd=R).stdout
+  with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(original,filter='data')
+  run('sh','scripts/build.sh',cwd=original)
+  assert fh(original/'dist'/f'nightfall-relay-{target}.tar.gz')=='a419ee6de4286a174651ace751d6116ede01a90b7e0eb518f8f51cc0692977a8'
+  for leaf in (original/'payload').rglob('*'):
+   if leaf.is_file():shutil.copy2(leaf,root/leaf.relative_to(original/'payload'))
+  reload_worker();prior={str(x.relative_to(root)):x.read_bytes() for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
+  assert recheck()['state']=='current';assert rpc_call('install',install)['error']=='offer_changed'
+  assert all((root/f).read_bytes()==value for f,value in prior.items()) and owner_intact()
+  print('PASS signed equal-version alpha22 a419→r2 is CURRENT and cannot install via OTA')
+
  print('PASS: RPC→queued worker→real usign/ucode→TAR installer, local key, missing/changed signature or offer, channel, expiry, TLS redirect policy, hash, space, concurrent confirmation, rollback & confirmed version. No production release or real router used.')
