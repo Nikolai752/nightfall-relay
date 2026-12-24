@@ -625,12 +625,13 @@ function details(root,renamed){
  function renderBand(restoreKey){
   if(!bandState)return;const key=bandState.key,active=document.activeElement;
   const focused=restoreKey||active?.dataset?.detail,action=active?.dataset?.bandAction;
-  const scroll=content.querySelector('.nr-band-modal-list')?.scrollTop??bandState.scroll??0;
+  let restoreScroll=0;
   const aps=latest?.aps?.filter(a=>radioBand(a)===key)||[],confirmed=aps.filter(a=>a.stationsOk),partial=!latest?.wirelessOk||!aps.length||aps.some(a=>!a.stationsOk||a.limited);
   const rows=confirmed.flatMap(a=>a.clients.map(c=>({a,c}))).sort((x,y)=>(clientName(x.c).name||x.c.mac).localeCompare(clientName(y.c).name||y.c.mac,'ru')||x.c.mac.localeCompare(y.c.mac)||x.a.ifname.localeCompare(y.a.ifname));
   const size=8,pages=Math.max(1,Math.ceil(rows.length/size));bandState.page=Math.min(bandState.page,pages-1);const start=bandState.page*size;
   const shown=rows.slice(start,start+size);let list=content.querySelector('.nr-band-modal-list'),summary=content.querySelector('.nr-band-summary'),pager=content.querySelector('.nr-band-modal-pager'),scrollNote=content.querySelector('.nr-band-scroll-note');
   if(!list||!summary||!pager||!scrollNote){
+   restoreScroll=list?.scrollTop??bandState.scroll??0;
    list=el('div','nr-band-modal-list');summary=el('p','nr-note nr-band-summary');
    const prev=el('button','nr-control','Назад'),next=el('button','nr-control','Далее');prev.type=next.type='button';prev.dataset.bandAction='prev';next.dataset.bandAction='next';prev.setAttribute('aria-label','Предыдущая страница диапазона');next.setAttribute('aria-label','Следующая страница диапазона');
    const change=delta=>{bandState.page+=delta;bandState.scroll=0;list.scrollTop=0;renderBand()};prev.onclick=()=>change(-1);next.onclick=()=>change(1);
@@ -641,7 +642,11 @@ function details(root,renamed){
   else if(!patchAssociationRows(list,shown))list.replaceChildren(...shown.map(({a,c})=>associationRow(c,a,open)));
   text(summary,partial?(rows.length?'Подтверждено не менее '+rows.length+' подключений':'Неполные данные о подключениях'):'Подключений: '+rows.length);
   text(pager.querySelector('.nr-min'),rows.length?(start+1)+'–'+Math.min(start+size,rows.length)+' из '+rows.length+' · стр. '+(bandState.page+1)+' / '+pages:'0');
-  pager.querySelector('[data-band-action="prev"]').disabled=bandState.page===0;pager.querySelector('[data-band-action="next"]').disabled=bandState.page>=pages-1;pager.hidden=pages<=1;list.classList.toggle('paged',pages>1);list.scrollTop=scroll;scrollNote.hidden=list.scrollHeight<=list.clientHeight+1;
+  pager.querySelector('[data-band-action="prev"]').disabled=bandState.page===0;pager.querySelector('[data-band-action="next"]').disabled=bandState.page>=pages-1;pager.hidden=pages<=1;list.classList.toggle('paged',pages>1);
+  // Assigning even the current offset cancels WebKit's in-flight wheel animation.
+  // Only a recreated list (e.g. Back from client details) needs its offset restored.
+  if(restoreScroll>0)list.scrollTop=restoreScroll;
+  scrollNote.hidden=list.scrollHeight<=list.clientHeight+1;
   if(focused){const target=Array.from(list.querySelectorAll('button[data-detail]')).find(b=>b.dataset.detail===focused)||list.querySelector('button[data-detail]')||close;if(document.activeElement!==target)target.focus({preventScroll:true})}
   if(action){const target=content.querySelector('button[data-band-action="'+action+'"]:not([disabled])')||(!pager.hidden&&pager.querySelector('button:not([disabled])'))||close;if(document.activeElement!==target)target.focus({preventScroll:true})}
 
@@ -676,8 +681,8 @@ function details(root,renamed){
  return {open,openBand,openSection,update,poll,renameAccess,visibility(){token++;historyAt=-Infinity},history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;returnScroll=null;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.0-alpha22';
-const uiRevision='0.1.0-alpha22-r2';
+const updaterVersion='0.1.0-alpha23';
+const uiRevision='0.1.0-alpha23-r2';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.
