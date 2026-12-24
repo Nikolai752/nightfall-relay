@@ -69,8 +69,11 @@ try:
      frame.dispose();page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     def safe_close(target):
      if width<650:
-      geom='''(n,[top,bottom])=>{const r=n.getBoundingClientRect(),v=window.visualViewport;return r.width>=44&&r.height>=44&&r.top>=(v?.offsetTop||0)+top-1&&r.bottom<=(v?.offsetTop||0)+(v?.height||innerHeight)-bottom+1}'''
-      # Geometry must also be safe before the animation finishes.
+      # During translateY WebKit subtracts separately rounded rectangle edges:
+      # a 44px layout box can report 43.99999237px. Require the full layout size,
+      # allow <0.0001px conversion error only mid-animation; after settling the
+      # full 44px visual bounds AND the real hit target are still checked below.
+      geom='''(n,[top,bottom])=>{const r=n.getBoundingClientRect(),v=window.visualViewport;return n.offsetWidth>=44&&n.offsetHeight>=44&&r.width>=44-1e-4&&r.height>=44-1e-4&&r.top>=(v?.offsetTop||0)+top-1&&r.bottom<=(v?.offsetTop||0)+(v?.height||innerHeight)-bottom+1}'''
       assert target.evaluate(geom,[safe_top,safe_bottom]),target.evaluate('n=>n.getBoundingClientRect().toJSON()')
      settle_dialog(target)
      if width>=650:return
