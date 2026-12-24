@@ -560,6 +560,13 @@ function chart(suffix='main',client=false,link=false){
  range.onchange=()=>{selected=null;draw()};if(timeline)body.append(timeline);draw();
  return {body,add(p){if(live.length&&p.wall<=live[live.length-1].wall)live.length=0;live.push(p);while(live.length>cap||p.wall-live[0].wall>300000)live.shift();draw()},history(h){saved=h;draw()}};
 }
+// Opening a top-layer dialog removes Bootstrap's viewport scrollbar. Keep the
+// original viewport position across that temporary width reflow, not across navigation.
+function modalScrollPosition(){return {x:window.scrollX,y:window.scrollY,w:window.innerWidth,h:window.innerHeight}}
+function restoreModalScroll(root,pos){if(!pos||!root.isConnected||window.innerWidth!==pos.w||window.innerHeight!==pos.h)return;
+ // Read layout after the :has(dialog[open]) background lock is removed.
+ document.documentElement.getBoundingClientRect();window.scrollTo({left:pos.x,top:pos.y,behavior:'instant'});
+}
 function details(root,renamed){
  const dialog=el('dialog','nr-dialog'), frame=el('div','nr-dialog-frame'), title=el('h2','', 'Подробности');title.id='nr-dialog-title';
  dialog.id='nr-detail-dialog';
@@ -577,7 +584,7 @@ function details(root,renamed){
  };
  const subtitle=el('p','nr-dialog-sub','');dialog.setAttribute('aria-labelledby',title.id);frame.append(el('div','nr-dialog-head',[el('p','nr-k nr-kicker','Nightfall · Подробнее'),back,close]),el('div','nr-dialog-title',[title,subtitle]),form,content,chartBox);dialog.append(frame);root.append(dialog);
  const freshness=el('p','nr-state','Нет свежих данных. Ожидаем следующий снимок.');freshness.setAttribute('role','status');
- let selected=null, section=null, opener=null, bandState=null, latest=null, latestWall=null, latestRates=null, dgraph=null, focusKey=null, saved=null, uplinkHistory=null, historyAt=-Infinity, token=0;
+ let returnScroll=null,selected=null, section=null, opener=null, bandState=null, latest=null, latestWall=null, latestRates=null, dgraph=null, focusKey=null, saved=null, uplinkHistory=null, historyAt=-Infinity, token=0;
  function find(s,key){if(!s||!key)return null;
   const [type,ifname,mac]=key.split('|');if(type==='link'){const l=s.links.find(l=>l.ifname===ifname&&(l.bssid||'')===mac);return l?{type,l}:null;}
   const a=s.aps.find(a=>a.ifname===ifname&&a.stationsOk),c=a&&a.clients.find(c=>c.mac===mac);if(c)return {type,a,c};const matches=s.aps.filter(a=>a.stationsOk&&!a.limited).flatMap(a=>a.clients.filter(c=>c.mac===mac).map(c=>({type,a,c})));return matches.length===1?matches[0]:null;
@@ -638,11 +645,12 @@ function details(root,renamed){
   if(action){const target=content.querySelector('button[data-band-action="'+action+'"]:not([disabled])')||(!pager.hidden&&pager.querySelector('button:not([disabled])'))||close;if(document.activeElement!==target)target.focus({preventScroll:true})}
 
  }
+ function showDialog(){if(!dialog.open){returnScroll=modalScrollPosition();dialog.showModal()}}
  function showBand(restore){
   token++;selected=null;dgraph=null;saved=null;focusKey=null;section='band';back.hidden=true;
   dialog.classList.remove('nr-link-dialog');dialog.classList.add('nr-section-dialog','nr-band-dialog');content.classList.remove('nr-modal-link');content.classList.add('nr-section-content');
   title.textContent='Клиенты · '+bandLabels[bandState.key];subtitle.textContent='Подключения к этому ретранслятору';form.hidden=true;chartBox.hidden=true;chartBox.replaceChildren();
-  if(!dialog.open){dialog.showModal();dialog.scrollTop=0}renderBand(restore?bandState.detail:null);
+  if(!dialog.open){showDialog();dialog.scrollTop=0}renderBand(restore?bandState.detail:null);
   if(!restore||!content.contains(document.activeElement))close.focus({preventScroll:true});
  }
  function openBand(key,button){if(dialog.open)return;opener=button;bandState={key,page:0,scroll:0,detail:null};showBand(false)}
@@ -650,21 +658,21 @@ function details(root,renamed){
  function open(key,button){const fromBand=dialog.open&&section==='band'&&bandState&&key.startsWith('client|');if(dialog.open&&!fromBand)return;
   if(fromBand){bandState.detail=key;bandState.scroll=content.querySelector('.nr-band-modal-list')?.scrollTop||0}else{bandState=null;opener=button}
   token++;historyAt=-Infinity;saved=null;section=null;focusKey=key;selected=key;
-  dialog.classList.remove('nr-section-dialog','nr-band-dialog');content.classList.remove('nr-section-content');back.hidden=!fromBand;chartBox.hidden=false;dgraph=chart('dialog',true,key.startsWith('link|'));chartBox.replaceChildren(dgraph.body);const parts=key.split('|');form.hidden=parts[0]!=='client'||privacyMode!=='none';input.value=form.hidden?'':nameData.manual[parts[2]]||legacyNames[parts[2]]||'';renameStatus.textContent=nameWriteAllowed?'Пустое имя удаляет своё название.':'Нет прав для сохранения имени.';renameAccess();if(!dialog.open)dialog.showModal();dialog.scrollTop=0;update(latest,latestWall??Date.now(),true,latestWall!=null,latestRates);poll();close.focus({preventScroll:true})}
+  dialog.classList.remove('nr-section-dialog','nr-band-dialog');content.classList.remove('nr-section-content');back.hidden=!fromBand;chartBox.hidden=false;dgraph=chart('dialog',true,key.startsWith('link|'));chartBox.replaceChildren(dgraph.body);const parts=key.split('|');form.hidden=parts[0]!=='client'||privacyMode!=='none';input.value=form.hidden?'':nameData.manual[parts[2]]||legacyNames[parts[2]]||'';renameStatus.textContent=nameWriteAllowed?'Пустое имя удаляет своё название.':'Нет прав для сохранения имени.';renameAccess();if(!dialog.open)showDialog();dialog.scrollTop=0;update(latest,latestWall??Date.now(),true,latestWall!=null,latestRates);poll();close.focus({preventScroll:true})}
  // Move the existing live panel, never clone it. The page's one snapshot loop owns
  // its values; a form keeps its focus, unsaved edits and single RPC binding.
  function openSection(key,button,label,desc,panel){
   if(dialog.open)return;token++;selected=null;dgraph=null;saved=null;focusKey=null;section=key;opener=button;bandState=null;back.hidden=true;dialog.classList.remove('nr-band-dialog');
   dialog.classList.remove('nr-link-dialog');dialog.classList.add('nr-section-dialog');content.classList.remove('nr-modal-link');content.classList.add('nr-section-content');
   title.textContent=label;subtitle.textContent=desc;form.hidden=true;chartBox.hidden=true;chartBox.replaceChildren();
-  freshness.hidden=!!latest;content.replaceChildren(freshness,panel);dialog.showModal();dialog.scrollTop=0;close.focus({preventScroll:true});
+  freshness.hidden=!!latest;content.replaceChildren(freshness,panel);showDialog();dialog.scrollTop=0;close.focus({preventScroll:true});
  }
  function returnTarget(){return opener?.isConnected?opener:bandState?Array.from(root.querySelectorAll('button[data-map-band]')).find(x=>x.dataset.mapBand===bandState.key):Array.from(root.querySelectorAll('button[data-detail]')).find(x=>x.dataset.detail===focusKey)}
- function closeDetails(){const target=returnTarget()||root.querySelector('.nr-refresh');dialog.close();if(root.isConnected)target?.focus({preventScroll:true})}
+ function closeDetails(){const target=returnTarget()||root.querySelector('.nr-refresh');dialog.close();if(root.isConnected){target?.focus({preventScroll:true});restoreModalScroll(root,returnScroll)}}
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetails();return}if(e.key!=='Tab')return;const candidates=Array.from(dialog.querySelectorAll('a[href],summary,input:not([disabled]),button:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(n=>n.getClientRects().length);if(!candidates.length)return;const i=candidates.indexOf(document.activeElement);e.preventDefault();candidates[(i<0?0:(i+(e.shiftKey?-1:1)+candidates.length)%candidates.length)].focus()},true);
  close.onclick=closeDetails;dialog.addEventListener('click',e=>{if(e.target===dialog){const r=frame.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDetails()}});
- dialog.addEventListener('close',()=>{if(dialog.open)return;token++;selected=null;section=null;dgraph=null;saved=null;chartBox.replaceChildren();content.replaceChildren();const b=returnTarget();const active=document.activeElement;if(root.isConnected&&(!active||active===document.body||dialog.contains(active)||!root.contains(active)))(b||root.querySelector('.nr-refresh'))?.focus({preventScroll:true});focusKey=null;opener=null;bandState=null;back.hidden=true});
- return {open,openBand,openSection,update,poll,renameAccess,visibility(){token++;historyAt=-Infinity},history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
+ dialog.addEventListener('close',()=>{if(dialog.open)return;token++;selected=null;section=null;dgraph=null;saved=null;chartBox.replaceChildren();content.replaceChildren();const b=returnTarget();const active=document.activeElement;if(root.isConnected&&(!active||active===document.body||dialog.contains(active)||!root.contains(active)))(b||root.querySelector('.nr-refresh'))?.focus({preventScroll:true});restoreModalScroll(root,returnScroll);returnScroll=null;focusKey=null;opener=null;bandState=null;back.hidden=true});
+ return {open,openBand,openSection,update,poll,renameAccess,visibility(){token++;historyAt=-Infinity},history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;returnScroll=null;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
 const updaterVersion='0.1.0-alpha22';
@@ -707,7 +715,7 @@ function updater(root){
  function renderMaintenance(b,led){const n=nightSummary(led,b),h=historyUsage(b);nightPreview.replaceChildren(el('div','nr-line',[el('strong','','Ночной режим'),chip(n.known?n.enabled?'Расписание настроено':'Выключен':'Нет данных',n.enabled?'ok':'')]),el('strong','nr-maintenance-value',n.period),el('p','nr-min','По времени роутера · сейчас '+n.time));
   resourcePreview.replaceChildren(el('div','nr-line',[el('strong','','История и память'),chip('RAM only','ok')]),el('strong','nr-maintenance-value',h.text),el('p','nr-min','Текущий файл истории · максимум 121 срез · 1 час'),el('dl','nr-stats nr-maintenance-stats',[cell('Свободно overlay',unit(ok(b?.overlayAvailableKiB)?b.overlayAvailableKiB/1024:null,'МиБ')),cell('Доступно RAM',unit(ok(b?.availableKiB)?b.availableKiB/1024:null,'МиБ')),cell('Сбор без открытого LuCI','30 с')]));
  }
- let value=null,resources=null,ledSetting=null,lastResourceSignature='',verdict='',expectedVersion=null,seeking=false,resumeNeeded=false,disposed=false,inFlight=false,pending=null,timer=null,chosen=null,notice='',transportFailed=false,timedOut=false,permissions=null;
+ let confirmScroll=null,value=null,resources=null,ledSetting=null,lastResourceSignature='',verdict='',expectedVersion=null,seeking=false,resumeNeeded=false,disposed=false,inFlight=false,pending=null,timer=null,chosen=null,notice='',transportFailed=false,timedOut=false,permissions=null;
  function runnable(){return !disposed&&root.isConnected&&!document.hidden}
  function allowed(kind='check',automatic=false){return !!(!transportFailed&&!timedOut&&value&&value.configured===true&&value.canUpdate===true&&permissions?.[kind]===true&&(!automatic||permissions.install===true)&&!['unconfigured','unavailable','checking','installing'].includes(value.state))}
  function storedAttempt(){try{const n=Number(localStorage.getItem(updateLastKey));if(Number.isFinite(n)&&n>0)return n}catch(_){}return 0}
@@ -803,15 +811,16 @@ function updater(root){
  function showConfirmation(){
   if(!runnable()||pending||inFlight||!allowed('install'))return;const item=signedOffer(value);if(!item)return;
   chosen=item;confirmation.replaceChildren(el('dl','nr-stats nr-modal-stats',[cell('Текущая версия',value.current),cell('Версия обновления',item.version)]),el('div','nr-update-hash',[el('span','nr-min','SHA-256 из подписанного предложения'),el('code','',item.sha256)]),el('ul','nr-update-checklist',checkRows(value,item)),el('p','nr-min','Локальные имена, настройки и доверенный CA не входят в пакет обновления. Проверка архива и места выполняется до установки. При ошибке предусмотрен штатный откат; результат отката требует подтверждения.'));
-  confirm.textContent='Установить '+item.version;dialog.showModal();cancel.focus();
+  confirm.textContent='Установить '+item.version;confirmScroll=modalScrollPosition();dialog.showModal();cancel.focus({preventScroll:true});
  }
- close.onclick=cancel.onclick=()=>dialog.close();confirm.onclick=()=>{const item=chosen;dialog.close();operation('install',item)};
- dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}if(e.key!=='Tab')return;const items=[close,cancel,confirm],i=items.indexOf(document.activeElement);e.preventDefault();items[(i<0?0:(i+(e.shiftKey?-1:1)+items.length)%items.length)].focus()},true);
- dialog.addEventListener('close',()=>{chosen=null;if(!disposed&&(document.activeElement===document.body||dialog.contains(document.activeElement)))(install.disabled?refresh:install).focus()});
+ function closeConfirmation(){dialog.close();if(!disposed&&root.isConnected){(install.disabled?refresh:install).focus({preventScroll:true});restoreModalScroll(root,confirmScroll)}}
+ close.onclick=cancel.onclick=closeConfirmation;confirm.onclick=()=>{const item=chosen;closeConfirmation();operation('install',item)};
+ dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeConfirmation();return}if(e.key!=='Tab')return;const items=[close,cancel,confirm],i=items.indexOf(document.activeElement);e.preventDefault();items[(i<0?0:(i+(e.shiftKey?-1:1)+items.length)%items.length)].focus()},true);
+ dialog.addEventListener('close',()=>{if(dialog.open)return;chosen=null;if(!disposed&&(document.activeElement===document.body||dialog.contains(document.activeElement)))(install.disabled?refresh:install).focus({preventScroll:true});if(!disposed)restoreModalScroll(root,confirmScroll);confirmScroll=null});
  check.onclick=()=>operation('check');refresh.onclick=()=>poll(false,true);install.onclick=showConfirmation;reload.onclick=()=>{if(!reload.hidden&&!reload.disabled)location.reload()};
  auto.onchange=()=>{try{localStorage.setItem(updateAutoKey,auto.checked?'1':'0')}catch(_){}schedule()};
  panel.addEventListener('toggle',()=>{if(panel.open&&!disposed){renderMaintenance(resources,ledSetting);render()}});
- renderMaintenance(null,null);render();return {body:card,panel,ledButton,resources(s,led){const signature=JSON.stringify([s?.overlayAvailableKiB,s?.availableKiB,s?.historyBytes,s?.historyLimitBytes,s?.routerTime,led]);if(signature===lastResourceSignature)return;lastResourceSignature=signature;resources=s;ledSetting=led;if(panel.open){renderMaintenance(s,led);render()}},search(v){seeking=v;clearTimer();schedule()},start(){if(runnable())poll(true)},visibility(){clearTimer();if(runnable()){if(inFlight)resumeNeeded=true;else poll(!seeking)}},dispose(){disposed=true;clearTimer();if(dialog.open)dialog.close()}};
+ renderMaintenance(null,null);render();return {body:card,panel,ledButton,resources(s,led){const signature=JSON.stringify([s?.overlayAvailableKiB,s?.availableKiB,s?.historyBytes,s?.historyLimitBytes,s?.routerTime,led]);if(signature===lastResourceSignature)return;lastResourceSignature=signature;resources=s;ledSetting=led;if(panel.open){renderMaintenance(s,led);render()}},search(v){seeking=v;clearTimer();schedule()},start(){if(runnable())poll(true)},visibility(){clearTimer();if(runnable()){if(inFlight)resumeNeeded=true;else poll(!seeking)}},dispose(){disposed=true;confirmScroll=null;clearTimer();if(dialog.open)dialog.close()}};
 }
 // Decorate the existing Bootstrap brand only; native links and menu handlers stay intact.
 function shellBrand(){

@@ -673,3 +673,26 @@ html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:h
 .nr .nr-timeline-keys .nr-chip:nth-child(4)::before{background:transparent;border:1px dashed var(--dim);border-radius:1px}
 
 .nr .nr-timeline-events li{color:var(--ink)}
+/* Narrow dialogs must fit the kicker, wrapped Back action and fixed close button
+   even when the platform font has wider Cyrillic glyphs. */
+@media(max-width:650px){
+ .nr .nr-dialog-head{gap:8px;min-width:0}
+ .nr .nr-dialog-head .nr-kicker{flex:1 1 0;min-width:0;overflow-wrap:anywhere;gap:4px}
+ .nr .nr-dialog-head .nr-kicker::before{flex:0 0 12px;width:12px}
+ .nr .nr-dialog-head .nr-band-back{flex:0 1 auto;min-width:0;max-width:50%;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:center;justify-content:center;line-height:1.25}
+ .nr .nr-dialog-head h2{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:360px){.nr .nr-dialog-head .nr-kicker{font-size:9px;letter-spacing:.08em}}
+/* Safari standalone/PWA can expose notch and home-indicator insets. Keep the
+   sticky close control inside the safe region as browser chrome changes. */
+.nr{--nr-safe-top:env(safe-area-inset-top,0px);--nr-safe-bottom:env(safe-area-inset-bottom,0px);--nr-safe-left:env(safe-area-inset-left,0px);--nr-safe-right:env(safe-area-inset-right,0px)}
+@media(max-width:650px){
+ .nr .nr-dialog-head{z-index:5}
+ .nr .nr-dialog .nr-close{width:44px;height:44px;min-width:44px;min-height:44px}
+ .nr .nr-dialog:not(.nr-update-dialog){scroll-padding-block-start:calc(var(--nr-safe-top) + 60px);scroll-padding-block-end:var(--nr-safe-bottom)}
+ .nr .nr-dialog:not(.nr-update-dialog) .nr-dialog-head{padding-block-start:var(--nr-safe-top)}
+ .nr .nr-dialog:not(.nr-update-dialog) .nr-dialog-frame{padding-block-end:calc(13px + var(--nr-safe-bottom));padding-inline-start:max(13px,var(--nr-safe-left));padding-inline-end:max(13px,var(--nr-safe-right))}
+ .nr .nr-band-dialog .nr-band-modal-list{max-height:max(100px,calc(100dvh - 185px - var(--nr-safe-top) - var(--nr-safe-bottom)))}
+ .nr .nr-band-dialog .nr-band-modal-list.paged{max-height:max(100px,calc(100dvh - 240px - var(--nr-safe-top) - var(--nr-safe-bottom)))}
+ .nr .nr-update-dialog{--nr-safe-block:max(var(--nr-safe-top),var(--nr-safe-bottom));max-height:calc(100dvh - 24px - var(--nr-safe-block) - var(--nr-safe-block))}
+}
