@@ -9,8 +9,16 @@ R=pathlib.Path(__file__).resolve().parents[1]
 F=pathlib.Path(sys.argv[1]).resolve(); L=F/'lib/ld-musl-x86_64.so.1'
 libs=str(F/'lib')+':'+str(F/'usr/lib')
 assert L.is_file() and (F/'usr/lib/ucode/fs.so').is_file(), 'usage: test_update_backend.py PATH_TO_OPENWRT_X86_ROOTFS'
+# Preserve the legacy alpha15 updater path and check both documented signed
+# releases individually, without touching production update metadata.
 previous='--previous' in sys.argv
-v0='0.1.0-alpha15' if previous else '0.1.0-alpha16';v1='0.1.0-alpha17'
+baseline=15 if previous else 16 if '--from-alpha16' in sys.argv else 17
+v0=f'0.1.0-alpha{baseline}';v1=(R/'VERSION').read_text().strip()
+ref,expected_old={
+ 15:('88622334fbe6f32b07056a667f36298baaa416af','5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727'),
+ 16:('e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73'),
+ 17:('9bf302dc1fa8be9e52f110b8417bc4aa29bcd5ea','6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72')
+}[baseline]
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -28,13 +36,13 @@ with tempfile.TemporaryDirectory() as td:
  for file in ['etc/openwrt_release','usr/share/ucode/luci/dispatcher.uc','usr/share/ucode/luci/template/admin_status/index.ut','usr/share/luci/menu.d/luci-mod-status.json']:
   shutil.copyfile(F/file,root/file)
  rootenv={**env, 'RELAY_TEST_ROOT':str(root)}
- # Both baselines are reconstructed from immutable release commits.
+ # Each baseline is reconstructed from an immutable release commit.
  source=t/'previous';source.mkdir()
- blob=run('git','archive',('88622334fbe6f32b07056a667f36298baaa416af' if previous else 'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0'),cwd=R).stdout
+ blob=run('git','archive',ref,cwd=R).stdout
  with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
  run('sh','scripts/build.sh',cwd=source)
  oldpkg=source/'dist'/f'nightfall-relay-{v0}.tar.gz'
- assert fh(oldpkg)==('5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727' if previous else '415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73')
+ assert fh(oldpkg)==expected_old
  run('tar','-xzf',oldpkg,'-C',t);p=t/f'nightfall-relay-{v0}'
  run('sh',p/'install.sh','install',env=rootenv)
  for k in ['network','dhcp','wireless']:(root/'etc/config'/k).write_text('must stay unchanged\n')
@@ -48,11 +56,9 @@ with tempfile.TemporaryDirectory() as td:
  # Candidate TAR uses the current exact upgrade manifests. Sign only a temporary
  # fixture copy with fresh test keys; production trust is unchanged.
  future=t/'next';shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
- (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
+ assert (future/'payload/usr/share/nightfall-relay/VERSION').read_text().strip()==v1
  assert (future/'upgrade'/f'{v0}.sha256').is_file()
 
- ins=future/'install.sh'
- assert "0.1.0-alpha1[0-6]" in ins.read_text()
  run('sh','scripts/build.sh',cwd=future)
  archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz'
  priv=t/'fixture.sec';pub=t/'fixture.pub';run('usign','-G','-p',pub,'-s',priv,env=env);priv.chmod(0o600)
@@ -147,4 +153,4 @@ else:raise SystemExit(4)
  for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
  assert key.read_bytes()==pub.read_bytes()
  assert not (root/'etc/rc.d/S95nightfall-relay-update-job').exists();assert not list(ud.glob('.work.*'))
- print('PASS: RPC→queued worker→real usign/ucode→TAR installer, local key, missing/changed signature or offer, channel, expiry, TLS redirect policy, hash, space, concurrent confirmation, rollback & confirmed version. No production release or real router used.')
+ print(f'PASS {v0} → {v1}: RPC→queued worker→real usign/ucode→TAR installer, local key, missing/changed signature or offer, channel, expiry, TLS redirect policy, hash, space, concurrent confirmation, rollback & confirmed version. No production release or real router used.')

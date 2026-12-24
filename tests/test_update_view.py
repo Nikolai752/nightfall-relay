@@ -7,15 +7,15 @@ from test_snapshot import fixture,run,R
 css=(R/'payload/www/luci-static/nightfall-relay/dashboard.css').read_text()
 view=(R/'payload/www/luci-static/resources/view/nightfall-relay/overview.js').read_text()
 t,p,_=fixture();sample=run(p);t.cleanup()
-base={'current':'0.1.0-alpha17','state':'idle','configured':True,'canUpdate':True}
-offer={**base,'state':'available','version':'0.1.0-alpha18','sha256':'a'*64,'notes':'<em>Тестовая версия</em>','checked':1700000000}
+base={'current':'0.1.0-alpha18','state':'idle','configured':True,'canUpdate':True}
+offer={**base,'state':'available','version':'0.1.0-alpha19','sha256':'a'*64,'notes':'<em>Тестовая версия</em>','checked':1700000000}
 h='<meta name="viewport" content="width=device-width, initial-scale=1"><meta charset=utf-8><main id="target"></main>'
 async def main():
  async with async_playwright() as pw:
   br=await pw.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
   for width in [1280,320]:
    ctx=await br.new_context(viewport={'width':width,'height':800},color_scheme='dark' if width==320 else 'light'); pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e: errs.append(str(e)))
-   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.endswith('dashboard.css') else h,content_type='text/css' if r.request.url.endswith('dashboard.css') else 'text/html'))
+   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.partition('?')[0].endswith('dashboard.css') else h,content_type='text/css' if r.request.url.partition('?')[0].endswith('dashboard.css') else 'text/html'))
    await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview')
    await pg.evaluate('''([src,data,base,offer])=>{
     window.m={state:{...base},access:true,checks:[],ins:[],statusCalls:0,hidden:false};
@@ -33,7 +33,7 @@ async def main():
     const v=new Function('view','rpc','L',src)({extend:x=>x},rpc,{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n});document.getElementById('target').append(v.render());
    }''',[view,sample,base,offer])
    panel=pg.locator('.nr-update');check=panel.get_by_role('button',name='Проверить обновления');refresh=panel.get_by_role('button',name='Обновить статус');install=panel.locator('.nr-update-install');dlg=pg.locator('.nr-update-dialog');auto=panel.get_by_role('checkbox')
-   await panel.get_by_text('Готово к проверке',exact=True).wait_for();assert not await check.is_disabled() and not await auto.is_checked()
+   await panel.locator(':scope > summary').click();await panel.get_by_text('Готово к проверке',exact=True).wait_for();assert not await check.is_disabled() and not await auto.is_checked()
    assert await pg.evaluate('m.checks.length===0 && m.ins.length===0')
    await check.click();await panel.get_by_text('Есть обновление',exact=True).wait_for();assert await pg.evaluate('JSON.stringify(m.checks)==="[[false]]"')
    assert await panel.get_by_text('<em>Тестовая версия</em>',exact=True).is_visible() and not await panel.locator('em').count()
@@ -42,16 +42,16 @@ async def main():
    await pg.keyboard.press('Escape');await dlg.wait_for(state='hidden');assert not await pg.evaluate('m.ins.length')
    await install.click();await dlg.get_by_role('button',name='Отмена').click();assert not await pg.evaluate('m.ins.length')
    await install.click();await pg.evaluate("()=>{m.state.sha256='b'.repeat(64);visibility(true);visibility(false)}")
-   await panel.get_by_text('b'*64,exact=True).wait_for();await dlg.get_by_role('button',name='Установить 0.1.0-alpha18').click();assert not await pg.evaluate('m.ins.length')
-   await install.click();await dlg.get_by_role('button',name='Установить 0.1.0-alpha18').click()
-   assert await pg.evaluate("JSON.stringify(m.ins)===JSON.stringify([['0.1.0-alpha18','b'.repeat(64)]])")
-   await pg.evaluate("()=>{m.state={...m.state,state:'installing',current:'0.1.0-alpha17'}}");await refresh.click()
+   await panel.get_by_text('b'*64,exact=True).wait_for();await dlg.get_by_role('button',name='Установить 0.1.0-alpha19').click();assert not await pg.evaluate('m.ins.length')
+   await install.click();await dlg.get_by_role('button',name='Установить 0.1.0-alpha19').click()
+   assert await pg.evaluate("JSON.stringify(m.ins)===JSON.stringify([['0.1.0-alpha19','b'.repeat(64)]])")
+   await pg.evaluate("()=>{m.state={...m.state,state:'installing',current:'0.1.0-alpha18'}}");await refresh.click()
    assert not await panel.get_by_text('Установлено',exact=True).count()
    await pg.evaluate('m.lost=true');await refresh.click();assert await panel.get_by_text('Связь с сервисом временно недоступна;',exact=False).is_visible()
-   await pg.evaluate("()=>{m.lost=false;m.state={...m.state,state:'success',current:'0.1.0-alpha18'}}");await refresh.click();await panel.get_by_text('Обновление подтверждено: установлена версия 0.1.0-alpha18.',exact=True).wait_for()
+   await pg.evaluate("()=>{m.lost=false;m.state={...m.state,state:'success',current:'0.1.0-alpha19'}}");await refresh.click();await panel.get_by_text('Обновление подтверждено: установлена версия 0.1.0-alpha19.',exact=True).wait_for()
    await pg.evaluate('(b)=>{m.state={...b};m.access=false}',base);await refresh.click()
    assert await check.is_disabled() and await auto.is_disabled()
-   await pg.evaluate('m.access=true');await pg.evaluate("()=>{m.state={state:'unconfigured',current:'0.1.0-alpha17',configured:false,canUpdate:false,error:'key_missing'}}")
+   await pg.evaluate('m.access=true');await pg.evaluate("()=>{m.state={state:'unconfigured',current:'0.1.0-alpha18',configured:false,canUpdate:false,error:'key_missing'}}")
    await refresh.click();await panel.get_by_text('Не настроено',exact=True).wait_for();assert await check.is_disabled() and not await install.is_visible()
    await pg.evaluate('(b)=>{m.state={...b};localStorage.clear()}',base);await refresh.click()
    await auto.check();assert await pg.evaluate('m.checks.length===1 && m.ins.length===1')

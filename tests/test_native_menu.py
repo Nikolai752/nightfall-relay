@@ -42,6 +42,8 @@ with tempfile.TemporaryDirectory() as td:
  install('check');install('install');after=tree()
  overview=children(after)['overview'];assert overview['action']['path']=='nightfall-relay/overview'
  assert overview['order']==node['order'] and overview['title']==node['title'] and overview['depends']==node['depends']
+ assert children(after)['nightfall-relay']['action']=={'type':'template','path':'nightfall-relay/overview'}
+ assert children(after)['nightfall-relay']['depends']['acl']==['luci-app-nightfall-relay']
  assert 'overview-stock' not in children(after)
  assert all(v.get('title')!='Standard overview' for v in children(after).values())
  # Removing only the new entry restores the complete stock tree (separate Relay panel stays).

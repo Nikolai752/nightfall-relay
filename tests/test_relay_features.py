@@ -12,11 +12,11 @@ async def main():
   br=await pw.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
   for width in [1280,320]:
    ctx=await br.new_context(viewport={'width':width,'height':740},color_scheme='dark' if width==320 else 'light');pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e: errs.append(str(e)))
-   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.endswith('dashboard.css') else h,content_type='text/css' if r.request.url.endswith('dashboard.css') else 'text/html'))
+   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.partition('?')[0].endswith('dashboard.css') else h,content_type='text/css' if r.request.url.partition('?')[0].endswith('dashboard.css') else 'text/html'))
    await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview');await pg.clock.install()
    await pg.evaluate('''([src,data])=>{
     window.m={data,hidden:false,calls:0,writes:[],allowed:false};Object.defineProperty(document,'hidden',{get:()=>m.hidden});window.visibility=h=>{m.hidden=h;document.dispatchEvent(new Event('visibilitychange'))};
-    const rpc={declare:s=>async(...args)=>{if(s.object==='session')return args[2]==='ledNight'&&m.allowed;if(s.object==='nightfall.relay.update')return {state:'unconfigured',current:'0.1.0-alpha17',configured:false,canUpdate:false,error:'key_missing'};
+    const rpc={declare:s=>async(...args)=>{if(s.object==='session')return args[2]==='ledNight'&&m.allowed;if(s.object==='nightfall.relay.update')return {state:'unconfigured',current:'0.1.0-alpha18',configured:false,canUpdate:false,error:'key_missing'};
      if(s.method==='ledNight'){m.writes.push(args);m.data.ledNight=args[0]==='off'?null:args.join(' ');return {ok:true}}
      if(s.method==='snapshot'){m.calls++;let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;d.links[0].rxBytes+=500000*m.calls;return d}
      return {version:1,state:'ok',now:Math.floor(Date.now()/1000),samples:[],radios:[],events:[]}}};
@@ -29,7 +29,7 @@ async def main():
    await pg.get_by_role('combobox',name='Гасить светодиоды с').select_option('22');await save.click();assert await pg.evaluate("JSON.stringify(m.writes)==='[[\"22\",\"7\"]]'")
    await pg.get_by_role('button',name='Выключить ночной режим').click();assert await pg.evaluate("JSON.stringify(m.writes)==='[[\"22\",\"7\"],[\"off\",\"\"]]'")
    await pg.locator('.nr-secondary.nr-links>summary').click();await pg.get_by_role('button',name='Скопировать отчёт').click();text=await pg.get_by_role('textbox',name='Отчёт').input_value();assert not any(x in text for x in ('2001:db8::f','192.0.2.99','02:00:00:00:00:99',mac))
-   await pg.get_by_role('button',name='Скрыть MAC и адреса').click();await pg.locator('.nr-network > summary').click()
+   await pg.locator('.nr-view-menu>summary').click();await pg.get_by_role('button',name='Скрыть MAC и адреса').click();await pg.locator('.nr-network > summary').click()
    assert '::1' not in await pg.locator('.nr-network').inner_text() and '2001:db8::17' not in await pg.locator('.nr-network').inner_text()
    await pg.locator('.nr-wifi-section>summary').click();row=pg.locator('button[data-detail^="client"]').first;await row.click();dlg=pg.get_by_role('dialog');f=dlg.get_by_role('textbox',name='Своё имя устройства');await f.fill('LabDevice');await dlg.get_by_role('button',name='Сохранить имя').click();await dlg.get_by_text('LabDevice',exact=True).wait_for();await pg.keyboard.press('Escape')
    await pg.get_by_role('combobox',name='Показатель графика').select_option('rx')

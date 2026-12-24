@@ -226,12 +226,12 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # The two known user fork artifacts and verified signed-updater alpha6.
- for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16','')]:
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16',''),('0.1.0-alpha17','')]:
   oldbase='nightfall-relay-'+prior
   oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
-  if prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16'):
+  if prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16','0.1.0-alpha17'):
    oldsrc=d/(prior+variant+'-source');oldsrc.mkdir()
-   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0'}[prior]
+   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','0.1.0-alpha17':'9bf302dc1fa8be9e52f110b8417bc4aa29bcd5ea'}[prior]
    if prior=='0.1.0-alpha15' and variant=='-unsigned':ref='911ce937c7fa705bce4b32ed999c5ed4c4fd5030'
    blob=subprocess.check_output(['git','archive',ref],cwd=R)
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
@@ -239,6 +239,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
    oldtar=oldsrc/'dist'/(oldbase+'.tar.gz')
   if prior=='0.1.0-alpha15':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()==('6d0d6ce59f31ba2cdbceb3dd4f4832fa058bc4d557399220bab8d23ce0c1dccc' if variant=='-unsigned' else '5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727')
   if prior=='0.1.0-alpha16':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73'
+  if prior=='0.1.0-alpha17':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72'
   fixture_dir=d/('old-'+prior+variant);fixture_dir.mkdir()
   with tarfile.open(oldtar) as old:old.extractall(fixture_dir,filter='data')
   olddir=fixture_dir/oldbase

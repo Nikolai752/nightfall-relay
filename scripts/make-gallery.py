@@ -18,7 +18,7 @@ async def main():
     await pg.goto(preview)
     await pg.clock.run_for(1400)
     await pg.get_by_text('Обновлено',exact=False).wait_for()
-    await pg.locator('.nr-quick-summary').wait_for();await pg.get_by_role('combobox',name='Период графика',exact=True).select_option('60')
+    await pg.locator('.nr-quick-summary').wait_for();await pg.get_by_role('button',name='Период: 1 час',exact=True).click()
     await pg.clock.pause_at(datetime.datetime(2026,12,23,20,0,2,tzinfo=datetime.timezone.utc))
     assert await pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     await pg.evaluate('window.scrollTo(0,0)')

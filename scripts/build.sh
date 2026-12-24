@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."; v=$(cat VERSION); base="nightfall-relay-$v"
+# Keep the delivered software version, the browser marker and APK metadata in sync.
+[ "$(cat payload/usr/share/nightfall-relay/VERSION)" = "$v" ] || { echo 'Update payload VERSION' >&2; exit 1; }
+grep -Fxq "PKG_VERSION:=$(printf '%s' "$v" | tr '-' '_')" Makefile || { echo 'Update APK metadata version' >&2; exit 1; }
+grep -Fxq "const updaterVersion='$v';" payload/www/luci-static/resources/view/nightfall-relay/overview.js || { echo 'Update browser version marker' >&2; exit 1; }
+# A TAR release does not change the stock LuCI resource revision. Refuse an
+# archive whose native page would still request JS/CSS under the old revision.
+grep -Fq "L.env.resource_version = 'nightfall-$v';" payload/usr/share/ucode/luci/template/nightfall-relay/overview.ut || { echo 'Update the LuCI module resource revision' >&2; exit 1; }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
