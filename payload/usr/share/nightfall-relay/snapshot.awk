@@ -11,6 +11,14 @@ function q(v,    i,c,k,r) {
 function str(v){return v==""?"null":q(v)}
 function num(v){return (v!="" && v ~ /^-?[0-9]+([.][0-9]+)?$/)?sprintf("%.9g",v+0):"null"}
 function countnum(v){return v ~ /^[0-9]+$/ ? sprintf("%.0f",v+0) : "null"}
+# AP station octets must be exact JSON integers representable by JavaScript.
+# Canonicalize decimal text without rounding a 64-bit driver counter to a double.
+function safeoctets(v){
+  if(v!~/^[0-9]+$/)return "null"
+  sub(/^0+/,"",v);if(v=="")return "0"
+  if(length(v)>16 || (length(v)==16 && ("x" v)>("x9007199254740991")))return "null"
+  return v
+}
 function mac(v,    a,i){if(split(v,a,":")!=6)return "";for(i=1;i<=6;i++)if(a[i]!~/^[[:xdigit:]][[:xdigit:]]$/)return "";return tolower(v)}
 function fields(v,a,    k0){for(k0 in a)delete a[k0];gsub(/^[[:space:]]+|[[:space:]]+$/,"",v);return split(v,a,/[[:space:]]+/)}
 function one(p,    s,n){n=(getline s < p); close(p);return n>0?s:""}
@@ -59,17 +67,21 @@ function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
   }
   return "{\"ifname\":"q(d)",\"four\":"(four[d]=="on"?"true":four[d]=="off"?"false":"null")",\"status\":"q(!ok?"unknown":b?"up":"down")",\"bssid\":"str(b)",\"ssid\":"str(lssid)",\"channel\":"num(chan[d])",\"mhz\":"num(hz)",\"width\":"num(wid[d])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"countnum(rb)",\"txBytes\":"countnum(tb)",\"seconds\":"num(secs)"}"
 }
-function client(m,sg,rx,tx,secs){return "{\"mac\":"q(m)",\"name\":"str(m in amb?"":known[m])",\"ip\":"str(m in ipAmb || leaseIP[m] in ownerAmb?"":leaseIP[m])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"seconds\":"num(secs)"}"}
-function access(d,    cmd,s,a,grp,rows,m,sg,rx,tx,secs,n,ok,capped){
-  cmd="iw dev "d" station dump 2>/dev/null";while((cmd|getline s)>0){fields(s,a)
-    if(a[1]=="Station"){if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs));else capped=1}
-      m=mac(a[2]);sg=rx=tx=secs="";continue}
+function client(m,sg,rx,tx,secs,rb,tb){return "{\"mac\":"q(m)",\"name\":"str(m in amb?"":known[m])",\"ip\":"str(m in ipAmb || leaseIP[m] in ownerAmb?"":leaseIP[m])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"safeoctets(rb)",\"txBytes\":"safeoctets(tb)",\"seconds\":"num(secs)"}"}
+function access(d,    cmd,s,a,grp,rows,m,sg,rx,tx,secs,rb,tb,rs,ts,nf,n,ok,capped){
+  cmd="iw dev "d" station dump 2>/dev/null";while((cmd|getline s)>0){nf=fields(s,a)
+    if(a[1]=="Station"){if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs,rb,tb));else capped=1}
+      m=mac(a[2]);sg=rx=tx=secs=rb=tb="";rs=ts=0;continue}
     if(!m)continue
     if(a[1]=="signal:")sg=a[2]
     else if(a[1]=="rx"&&a[2]=="bitrate:"&&a[4]=="MBit/s")rx=a[3]
     else if(a[1]=="tx"&&a[2]=="bitrate:"&&a[4]=="MBit/s")tx=a[3]
+    # Direction relative to this local AP: RX client -> RE, TX RE -> client.
+    # Any repeated field is ambiguous even if one occurrence is malformed.
+    else if(a[1]=="rx"&&a[2]=="bytes:"){rs++;rb=(rs==1 && nf==3)?a[3]:""}
+    else if(a[1]=="tx"&&a[2]=="bytes:"){ts++;tb=(ts==1 && nf==3)?a[3]:""}
     else if(a[1]=="connected"&&a[2]=="time:")secs=a[3]
-  }if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs));else capped=1};ok=(close(cmd)==0)
+  }if(m){if(n<128)rows=rows indexed(n++,client(m,sg,rx,tx,secs,rb,tb));else capped=1};ok=(close(cmd)==0)
   return "{\"ifname\":"q(d)",\"phy\":"num(phy[d])",\"ssid\":"str(ssid0[d])",\"channel\":"num(chan[d])",\"mhz\":"num(freq[d])",\"width\":"num(wid[d])",\"bssid\":"str(own[d])",\"stationsOk\":"(ok?"true":"false")",\"limited\":"(capped?"true":"false")",\"clients\":["(ok?rows:"")"]}"
 }
 # Fixed, local read-only commands; UCI values are never used as shell fragments without validation.

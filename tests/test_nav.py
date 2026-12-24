@@ -24,7 +24,7 @@ boot='''
  const ui={menu:{load:()=>Promise.resolve(tree),getChildren:n=>Object.values(n?.children||{})}};
  const E=(tag,attrs,children)=>{const x=Array.isArray(tag)?document.createDocumentFragment():document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))x.setAttribute(k,v);for(const c of children||[])x.append(c instanceof Node?c:document.createTextNode(String(c)));return x;};
  const Menu=new Function('baseclass','ui','L','E','_',native)({extend:x=>x},ui,L,E,x=>x);Menu.__init__();
- const dash=new Function('view','rpc','L',view)({extend:x=>x},{declare:spec=>async()=>spec.method==='snapshot'?structuredClone(data):{version:1,state:'waiting',now:Math.floor(Date.now()/1000),samples:[],radios:[],events:[]}},L);
+ const dash=new Function('view','rpc','L',view)({extend:x=>x},{declare:spec=>async()=>spec.object==='nightfall.relay.names'?{ok:true,manual:{},upstream:{},now:Math.floor(Date.now()/1000)}:spec.method==='snapshot'?structuredClone(data):{version:1,state:'waiting',now:Math.floor(Date.now()/1000),samples:[],radios:[],events:[]}},L);
  document.querySelector('#target').append(dash.render());
 }
 '''

@@ -78,6 +78,15 @@ elif kind=='leds':
    else:s['led_running']=False;s['led_registered']=False;s['led_stop_ticks']=0
  elif cmd=='disable':s['led_enabled']=False
  else:raise SystemExit(99)
+elif kind=='names':
+ if cmd in ('registered','running','enabled'):rc=0 if s.get('names_'+cmd,False) else 1
+ elif cmd=='stop':
+  if not bad:s['names_registered']=False;s['names_running']=False
+ elif cmd=='disable':
+  if not bad:s['names_enabled']=False
+ elif cmd=='clear':
+  if not bad:s['names_cached']=False
+ else:raise SystemExit(99)
 elif kind=='update':
  if cmd=='registered':rc=0 if s.get('update_registered',False) else 1
  elif cmd=='stop':
@@ -110,7 +119,11 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   update_lock.chmod(0o600);fcntl.flock(locked,fcntl.LOCK_EX|fcntl.LOCK_NB)
   run('install',False);run('remove',False);assert before==snap()
  # The key is owner-managed, not part of any install/upgrade/remove payload.
- owner_key=root/'etc/nightfall-relay-update.pub';owner_key.write_text('fixture public key (unmanaged)');before=snap()
+ owner_key=root/'etc/nightfall-relay-update.pub';owner_key.write_text('fixture public key (unmanaged)')
+ # Owner-created files must never be copied into archive or overwritten by install/remove.
+ private_names=[root/'etc'/n for n in ('nightfall-relay-names.json','nightfall-relay-names-sync.json','nightfall-relay-names-sync.ca')]
+ for owner_file in private_names:owner_file.write_text('unmanaged fixture '+owner_file.name);owner_file.chmod(0o600)
+ before=snap()
  # Safe refusal of a symlinked data directory; target is never opened or removed.
  external=d/'unrelated-vol';external.mkdir();(external/'samples.tsv').write_text('untouched')
  history_dir.parent.mkdir(exist_ok=True);history_dir.symlink_to(external,target_is_directory=True)
@@ -132,8 +145,9 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  run('install');assert installed==snap();assert not service_state()['enabled'] and not service_state()['running']
  assert service_state()['calls'].count('history:start')==starts
  service_change(running=True,registered=True,enabled=True)
- # All three installed service/helper scripts must be executable.
- for f in ('etc/init.d/nightfall-relay-history','usr/libexec/nightfall-relay-sampler','usr/libexec/nightfall-relay-history','usr/libexec/nightfall-relay-update','usr/libexec/rpcd/nightfall.relay.update','etc/init.d/nightfall-relay-update-job'):
+ assert not any(c in service_state()['calls'] for c in ('names:start','names:enable'))
+ # Optional sync is not activated on install, reinstall, or upgrade.
+ for f in ('etc/init.d/nightfall-relay-history','usr/libexec/nightfall-relay-sampler','usr/libexec/nightfall-relay-history','usr/libexec/nightfall-relay-update','usr/libexec/rpcd/nightfall.relay.update','etc/init.d/nightfall-relay-update-job','usr/libexec/rpcd/nightfall.relay.names','usr/libexec/nightfall-relay-names-sync','etc/init.d/nightfall-relay-names-sync'):
   assert (root/f).stat().st_mode & 0o111
  rpc=root/'usr/libexec/rpcd/nightfall.relay'
  assert set(json.loads(subprocess.check_output([str(rpc),'list'])))=={'snapshot','history','clientHistory','ledNight'}
@@ -148,7 +162,11 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  run('install');assert installed==snap()
  m=root/'usr/share/nightfall-relay/.tar-managed';m.unlink();run('remove',False);assert rpc.exists();m.write_text('nightfall-relay-tar-v1\n')
  rpc.write_bytes(b'changed manually');run('remove',False);rpc.write_bytes(installed[str(rpc.relative_to(root))])
- fail_once('history:stop');run('remove',False);assert rpc.exists() and service_state()['running']
+ service_change(names_registered=True,names_running=True,names_enabled=True,names_cached=True)
+ fail_once('names:stop');run('remove',False);assert rpc.exists() and service_state()['names_registered']
+ fail_once('names:clear');run('remove',False);assert rpc.exists() and service_state()['names_cached']
+ fail_once('history:stop');run('remove',False);assert not service_state()['names_running'] and not service_state()['names_enabled'] and not service_state()['names_cached']
+ assert all(x.stat().st_mode & 0o777==0o600 for x in private_names);assert rpc.exists() and service_state()['running']
  # The first stop failure may still disable the service; retry must stop and remove safely.
  service_change(running=False,registered=True)
  unexpected=history_dir/'unrelated.txt';unexpected.write_text('leave me')
@@ -226,12 +244,12 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   statefile=update_dir/'state.json';statefile.write_text('{}');statefile.chmod(0o600)
   run('remove');assert not statefile.exists() and update_lock.exists() and owner_key.exists();assert before==snap()
  # The two known user fork artifacts and verified signed-updater alpha6.
- for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16',''),('0.1.0-alpha17',''),('0.1.0-alpha18','-owner'),('0.1.0-alpha18','-other')]:
+ for prior,variant in [('0.1.0-alpha6','-signed'),('0.1.0-alpha9',''),('0.1.0-alpha13',''),('0.1.0-alpha14',''),('0.1.0-alpha15',''),('0.1.0-alpha15','-unsigned'),('0.1.0-alpha16',''),('0.1.0-alpha17',''),('0.1.0-alpha18','-owner'),('0.1.0-alpha18','-other'),('0.1.0-alpha19','')]:
   oldbase='nightfall-relay-'+prior
   oldtar=R/'tests/fixtures'/(oldbase+variant+'.tar.gz')
-  if prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16','0.1.0-alpha17'):
+  if prior in ('0.1.0-alpha6','0.1.0-alpha14','0.1.0-alpha15','0.1.0-alpha16','0.1.0-alpha17','0.1.0-alpha19'):
    oldsrc=d/(prior+variant+'-source');oldsrc.mkdir()
-   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','0.1.0-alpha17':'9031941'}[prior]
+   ref={'0.1.0-alpha6':'abf58884ad23ddb35b932a1406bd7b2a045099cf','0.1.0-alpha14':'b890f0bc54dea8e0724aa90975b6fe166b97b7a7','0.1.0-alpha15':'88622334fbe6f32b07056a667f36298baaa416af','0.1.0-alpha16':'e50f9da2faaed8d17c3ee7db60a4d422ef4d1df0','0.1.0-alpha17':'9031941','0.1.0-alpha19':'f4d3cebfda08c6cec9c9ac711323e648bf1dfc61'}[prior]
    if prior=='0.1.0-alpha15' and variant=='-unsigned':ref='911ce937c7fa705bce4b32ed999c5ed4c4fd5030'
    blob=subprocess.check_output(['git','archive',ref],cwd=R)
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(oldsrc,filter='data')
@@ -240,6 +258,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   if prior=='0.1.0-alpha15':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()==('6d0d6ce59f31ba2cdbceb3dd4f4832fa058bc4d557399220bab8d23ce0c1dccc' if variant=='-unsigned' else '5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727')
   if prior=='0.1.0-alpha16':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73'
   if prior=='0.1.0-alpha17':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72'
+  if prior=='0.1.0-alpha19':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='7506c1800563555cb8c710edd67a634b85de6b9a2e05a6b7d579a66ce7a6d350'
   if prior=='0.1.0-alpha18':assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=={'-owner':'99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed','-other':'56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a'}[variant]
   fixture_dir=d/('old-'+prior+variant);fixture_dir.mkdir()
   with tarfile.open(oldtar) as old:old.extractall(fixture_dir,filter='data')
@@ -253,7 +272,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   service_change(led_running=hasled,led_registered=hasled,led_enabled=hasled,led_async_stop=hasled)
   saved=snap()
   calls=len(service_state()['calls']);run('check-upgrade');assert saved==snap() and len(service_state()['calls'])==calls
-  if prior in ('0.1.0-alpha17','0.1.0-alpha18'):
+  if prior in ('0.1.0-alpha17','0.1.0-alpha18','0.1.0-alpha19'):
    # Neither a local edit nor swapping one exact file from the other alpha18
    # build is authorized. No payload, owner settings, or services may change.
    csspath=root/'www/luci-static/nightfall-relay/dashboard.css';original=csspath.read_bytes()
@@ -287,4 +306,4 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()
- print('PASS: archive→check/install/reinstall/remove, originals intact, ownership+integrity, prior releases upgrade, rename/enable/start/RPC rollback, disabled reinstall, secure volatile cleanup, read-only RPC registration')
+ print('PASS: archive→check/install/reinstall/remove, originals intact, ownership+integrity, prior releases upgrade, rename/enable/start/RPC rollback, disabled reinstall, secure volatile cleanup, legacy RPC preserved, opt-in names not started, owner names and credentials preserved')

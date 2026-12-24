@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Bound local naming data only. rpcd authorizes list/set independently.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+CONF=/etc/nightfall-relay-names.json
+CACHE_DIR=/tmp/nightfall-relay-names
+LOCK=/tmp/nightfall-relay-names-manual
+PARSER=/usr/share/nightfall-relay/names.uc
+error(){ printf '%s\n' '{"ok":false}'; exit 0; }
+private_dir(){ [ -d "$1" ] && [ ! -L "$1" ] && ls -ldn "$1" 2>/dev/null | awk '$1=="drwx------" && $3==0{ok=1} END{exit !ok}'; }
+private_file(){ [ -f "$1" ] && [ ! -L "$1" ] && ls -ldn "$1" 2>/dev/null | awk '$1=="-rw-------" && $3==0 && $2==1{ok=1} END{exit !ok}' && [ "$(wc -c <"$1")" -le "$2" ]; }
+manual(){ if [ -e "$CONF" ] || [ -L "$CONF" ];then private_file "$CONF" 262144 || error;printf '%s\n' "$CONF";else printf '%s\n' -;fi; }
+cache(){ if private_dir "$CACHE_DIR" && private_file "$CACHE_DIR/upstream.tsv" 262144;then printf '%s\n' "$CACHE_DIR/upstream.tsv";else printf '%s\n' -;fi; }
+read_names(){ m=$(manual); [ "$m" != '{"ok":false}' ] || error; ucode "$PARSER" list "$m" "$(cache)" "$(date +%s)" || error; }
+case "$#:$1:$2" in
+ 1:list:) printf '%s\n' '{"list":{},"set":{"mac":"String","name":"String"}}';;
+ 2:call:list) read_names;;
+ 2:call:set)
+  if [ ! -e "$LOCK" ] && [ ! -L "$LOCK" ];then mkdir -m 700 "$LOCK" 2>/dev/null || :;fi
+  private_dir "$LOCK" || error
+  [ ! -L "$LOCK/write.lock" ] || error
+  exec 9>>"$LOCK/write.lock" || error
+  flock -n 9 || error
+  input=$(mktemp "$LOCK/input.XXXXXX") || error
+  stage=;temp=;trap 'rm -f "$input";[ -z "$stage" ] || rm -f "$stage";[ -z "$temp" ] || rm -f "$temp"' EXIT
+  head -c 2049 >"$input";[ "$(wc -c <"$input")" -le 2048 ] || error
+  m=$(manual);[ "$m" != '{"ok":false}' ] || error
+  stage=$(mktemp "$LOCK/stage.XXXXXX") || error
+  ucode "$PARSER" set "$m" "$input" >"$stage" || error
+  # Repeated no-op saves and removal of nonexistent names cause no flash write.
+  if [ "$m" = - ] && grep -Eq '^[{][[:space:]]*[}]$' "$stage";then :
+  elif [ "$m" != - ] && cmp -s "$m" "$stage";then :
+  else temp=$(mktemp /etc/.nightfall-relay-names.XXXXXX) || error;cat "$stage" >"$temp" && chmod 600 "$temp" && mv -f "$temp" "$CONF" || error;temp=;fi
+  read_names;;
+ *) exit 1;;
+esac

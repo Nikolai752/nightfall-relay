@@ -38,6 +38,8 @@ row=f'''Station {M} (on test-ap)
  tx bitrate: 65.0 MBit/s
  last ack signal:-42 dBm
  connected time: 732 seconds
+ rx bytes: 3907281712
+ tx bytes: 6287925561
 '''
 def fixture():
  t=tempfile.TemporaryDirectory(); p=pathlib.Path(t.name)
@@ -83,7 +85,7 @@ case "$*" in
  dev) cat "$CASE/bin/i-dev";;
  'dev phy2-sta9 link') cat "$CASE/bin/i-link";;
  'dev phy2-sta9 station get '*) cat "$CASE/bin/i-peer";;
- 'dev test-ap station dump') cat "$CASE/bin/i-ap";;
+ 'dev test-ap station dump') printf '%s\n' "$*" >> "$CASE/iw-calls"; cat "$CASE/bin/i-ap"; [ ! -f "$CASE/fail-ap" ] || exit 1;;
  *) exit 1;;
 esac
 ''',True)
@@ -102,7 +104,8 @@ if __name__=='__main__':
   assert link['four'] and link['status']=='up' and link['bssid']==B and link['mhz']==5180 and link['width']==80 and link['seconds']==123
   assert link['rxBytes']==3257843399 and link['txBytes']==4287925561 and link['rxPhy']==577.6
   assert ap['ssid']=='Research <Lab> "B"' and c['name']=='lab-tablet' and c['mac']==M and c['signal']==-60 and c['seconds']==732
-  assert c['ip']=='192.0.2.7'
+  assert c['ip']=='192.0.2.7' and (c['rxBytes'],c['txBytes'])==(3907281712,6287925561)
+  assert (p/'iw-calls').read_text().splitlines()==['dev test-ap station dump']
   assert (c['rxPhy'],c['txPhy'])==(72.2,65) and not absent['stationsOk'] and absent['mhz'] is None
   assert s['tempC']==45.123 and s['availableKiB']==131468 and s['cpuTotal']==2143 and s['cpuIdle']==2005 and s['overlayAvailableKiB']==5300 and s['ipv4Default']
   assert s['firmware']=='25.12.7' and s['kernel']=='6.12.122' and s['hostname']=='re-lab'
@@ -119,8 +122,35 @@ if __name__=='__main__':
   l=run(p)['links'][0]; assert l['status']=='down' and l['signal'] is None and l['seconds'] is None
   put('bin/i-dev',radio.replace('4addr: on','4addr: off'));assert run(p)['links'][0]['four']==False
   put('bin/i-dev',radio.replace('4addr: on',''));assert run(p)['links'][0]['four'] is None
+  # Exact direction, the JS safe-integer boundary, duplicate fields and resets
+  # across adjacent stations (including a malformed station header).
+  def block(i,octets):return f'Station 02:00:00:00:02:{i:02x} (on test-ap)\n'+octets
+  cases=[
+   (' rx bytes: 0\n tx bytes: 9007199254740991\n',(0,9007199254740991)),
+   (' tx bytes: 42\n',(None,42)),
+   (' rx bytes: 9007199254740992\n tx bytes: 01\n',(None,1)),
+   (' rx bytes: 9007199254740990\n tx bytes: 18446744073709551615\n',(9007199254740990,None)),
+   (' rx bytes: -1\n tx bytes: 0\n',(None,0)),
+   (' rx bytes: 1.5\n tx bytes: 1e4\n',(None,None)),
+   (' rx bytes: 4\n rx bytes: 8\n tx bytes: 15\n',(None,15)),
+   (' rx bytes: 13\n tx bytes: 2\n tx bytes: 2\n',(13,None)),
+   (' rx bytes: 99 packets\n tx bytes:\n',(None,None)),
+   (' rx bytes: invalid\n rx bytes: 2\n tx bytes: 9\n',(None,9)),
+   (' tx bytes: 3\n tx bytes: invalid\n rx bytes: 8\n',(8,None)),
+   (' rx duration: 40\n tx packets: 15\n rx bitrate: 72.2 MBit/s\n',(None,None)),
+   (' rx bytes: +1\n tx bytes: 000000000000000000000001\n',(None,1)),
+   (' rx bytes: 0000009007199254740991\n',(9007199254740991,None)),
+   ('',(None,None)),
+  ]
+  fixture_text=''.join(block(i,v) for i,(v,_) in enumerate(cases))+'Station invalid\n rx bytes: 111\n tx bytes: 222\n'+block(len(cases),'')
+  put('bin/i-ap',fixture_text);put('iw-calls','')
+  ap=run(p)['aps'][0];assert ap['stationsOk']
+  actual=[(c['rxBytes'],c['txBytes']) for c in ap['clients']];assert actual==[v for _,v in cases]+[(None,None)],actual
+  assert (p/'iw-calls').read_text().splitlines()==['dev test-ap station dump']
+  put('fail-ap','1');ap=run(p)['aps'][0];assert not ap['stationsOk'] and ap['clients']==[]
+  (p/'fail-ap').unlink()
   put('bin/i-ap','');assert run(p)['aps'][0]['stationsOk'] and run(p)['aps'][0]['clients']==[]
   put('bin/i-ap',row*135);ap=run(p)['aps'][0];assert ap['limited'] and len(ap['clients'])==128
   put('bin/i-dev','');assert run(p)['links']==[] and run(p)['wirelessOk']
   put('bin/iw','#!/bin/sh\nexit 127\n',True);assert run(p)['wirelessOk']==False and run(p)['system']['uptime']>0
-  print('PASS: local AP vs WDS, PHY directions, signed signal, link counters >2^31, named and conflicting/expired leases, partial/offline/missing iw, bounds and system metrics')
+  print('PASS: local AP vs WDS, PHY directions, signed signal, link counters >2^31, exact AP octets incl 2^53 boundary/zero/invalid/duplicates/reset/failure, one dump, named and conflicting/expired leases, partial/offline/missing iw, bounds and system metrics')

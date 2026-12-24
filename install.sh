@@ -42,6 +42,12 @@ if [ "$ACTION" != check ] && [ "$ACTION" != check-upgrade ]; then
  fi
 fi
 FILES='usr/libexec/rpcd/nightfall.relay
+usr/libexec/rpcd/nightfall.relay.names
+usr/share/nightfall-relay/names.uc
+usr/share/rpcd/acl.d/luci-app-nightfall-relay-names.json
+usr/libexec/nightfall-relay-names-sync
+usr/share/nightfall-relay/names-sync.uc
+etc/init.d/nightfall-relay-names-sync
 usr/libexec/nightfall-relay-sampler
 usr/libexec/nightfall-relay-history
 usr/libexec/nightfall-relay-leds
@@ -131,6 +137,37 @@ update_stop(){
   else "$TEST_HOOK" update stop || return 1; fi
  else reg=$?; [ "$reg" = 1 ] || return 1; fi
  if update_registered; then return 1; else reg=$?; [ "$reg" = 1 ]; fi
+}
+# Manual names and the sync credential/CA are owner data, never package files.
+NAMES_SERVICE="$ROOT/etc/init.d/nightfall-relay-names-sync"
+names_ctl(){ if [ -n "$ROOT" ];then "$TEST_HOOK" names "$@";else "$NAMES_SERVICE" "$@" 9>&-;fi; }
+names_registered(){
+ if [ -n "$ROOT" ];then names_ctl registered;return $?;fi
+ status=$(ubus call service list '{"name":"nightfall-relay-names-sync"}' 2>/dev/null) || return 2
+ jsonfilter -s "$status" -e '@' >/dev/null 2>&1 || return 2
+ [ -n "$(jsonfilter -s "$status" -e '@["nightfall-relay-names-sync"]' 2>/dev/null || :)" ]
+}
+names_stop_disable(){
+ [ "$lifecycle" = 1 ] && [ -x "$NAMES_SERVICE" ] || return 0
+ if names_registered;then
+  # rc.common may return before procd's TERM deadline, or return nonzero
+  # for an already-stopping instance. Verify actual stopped state instead.
+  names_ctl stop || :
+  n=0
+  while names_registered;do n=$((n+1));[ "$n" -le 15 ] || return 1;[ -n "$ROOT" ] || sleep 1;done
+ else s=$?;[ "$s" = 1 ] || return 1;fi
+ if names_registered;then return 1;else s=$?;[ "$s" = 1 ] || return 1;fi
+ if names_ctl enabled >/dev/null 2>&1;then names_ctl disable || return 1;fi
+ if names_ctl enabled >/dev/null 2>&1 || names_ctl running >/dev/null 2>&1;then return 1;fi
+ if [ -z "$ROOT" ];then
+  for link in /etc/rc.d/[SK]??nightfall-relay-names-sync;do [ ! -e "$link" ] && [ ! -L "$link" ] || return 1;done
+  # Discard only the known volatile feed after the service has quiesced.
+  # The worker's non-blocking lock also refuses to race an active manual
+  # once/configure. A never-configured relay has no directory to create.
+  if [ -e /tmp/nightfall-relay-names ] || [ -L /tmp/nightfall-relay-names ];then
+   /usr/libexec/nightfall-relay-names-sync clear 9>&- || return 1
+  fi
+ else names_ctl clear || return 1;fi
 }
 update_state_validate(){
  [ -d "$UPDATE_DIR" ] || return 0
@@ -236,7 +273,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -280,7 +317,7 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-8]) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -346,6 +383,7 @@ if [ "$ACTION" = remove ]; then
    [ -z "$(uci -q changes luci)" ] || fail 'Сначала завершите изменения LuCI.'
   fi
  fi
+ names_stop_disable || fail 'Не удалось остановить синхронизацию имён. Файлы сохранены.'
  update_stop || fail 'Не удалось остановить службу обновления Relay. Файлы сохранены.'
  if [ "$lifecycle" = 1 ] && [ -x "$LED" ];then
   led_stop && led_recover && led_ctl disable || fail 'Не удалось остановить/восстановить светодиоды. Файлы сохранены.'
@@ -375,7 +413,7 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -429,7 +467,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue
@@ -443,7 +481,7 @@ else
    mkdir -p "$dir"
    current=$(mktemp "$dir/.nr-file.XXXXXX")
    cp "$BASE/payload/$f" "$current"
-   case "$f" in usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history|usr/libexec/nightfall-relay-update|usr/libexec/rpcd/nightfall.relay.update|etc/init.d/nightfall-relay-update-job|usr/libexec/nightfall-relay-leds|etc/init.d/nightfall-relay-leds) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
+   case "$f" in usr/libexec/rpcd/nightfall.relay.names|usr/libexec/nightfall-relay-names-sync|etc/init.d/nightfall-relay-names-sync|usr/libexec/rpcd/nightfall.relay|usr/libexec/nightfall-relay-sampler|usr/libexec/nightfall-relay-history|etc/init.d/nightfall-relay-history|usr/libexec/nightfall-relay-update|usr/libexec/rpcd/nightfall.relay.update|etc/init.d/nightfall-relay-update-job|usr/libexec/nightfall-relay-leds|etc/init.d/nightfall-relay-leds) chmod 0755 "$current";; *) chmod 0644 "$current";; esac
    [ "$(hash "$BASE/payload/$f")" = "$(hash "$current")" ] || fail "Повреждён /$f"
    printf '%s\n' "$f" >> "$log"
    mv "$current" "$dest";current=''

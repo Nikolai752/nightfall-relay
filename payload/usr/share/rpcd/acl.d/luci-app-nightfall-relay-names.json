@@ -1,0 +1,7 @@
+{
+  "luci-app-nightfall-relay-names": {
+    "description": "Read repeater client names and edit local manual names",
+    "read": { "ubus": { "nightfall.relay.names": [ "list" ] } },
+    "write": { "ubus": { "nightfall.relay.names": [ "set" ] } }
+  }
+}

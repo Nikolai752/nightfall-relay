@@ -13,7 +13,8 @@ previous='--previous' in sys.argv
 variant=next((x.removeprefix('--alpha18-') for x in sys.argv if x.startswith('--alpha18-')),None)
 assert variant in (None,'owner','other')
 v0='0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16')
-v1='0.1.0-alpha19' if variant else '0.1.0-alpha17'
+target=(R/'VERSION').read_text().strip()
+v1=target if variant else '0.1.0-alpha17'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -184,18 +185,24 @@ else:raise SystemExit(4)
  if not previous and not variant:
   # The same router just installed the exact alpha17 runtime. Reload the installed
   # worker/RPC exactly as LuCI does and deliver a newly signed alpha19 candidate.
-  reload_worker();v1='0.1.0-alpha19'
-  future=t/'next19';shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
-  (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
-  shutil.copyfile(pub,future/'release-key.pub');run('sh','scripts/build.sh',cwd=future)
-  archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz';expected=fh(archive)
-  detached=archive.with_suffix(archive.suffix+'.sig');run('usign','-S','-m',archive,'-s',priv,'-x',detached,env=env)
-  (t/'fixture-offer').write_text(f'https://github.com/Nikolai752/nightfall-relay/releases/download/v{v1}/nightfall-relay-{v1}.tar.gz\n'+str(archive.relative_to(t))+'\n')
-  shutil.rmtree(meta);run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
-  install={'version':v1,'sha256':expected};assert recheck()['state']=='available'
-  assert rpc_call('install',install)['accepted'];s=job();assert s['state']=='success' and s['current']==v1,s
-  assert (app/'VERSION').read_text()==v1+'\n' and key.read_bytes()==pub.read_bytes()
-  assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n'
-  for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
-  print('PASS signed alpha16→alpha17→alpha19 chain on same fixture router')
+  for v1 in ('0.1.0-alpha19',target):
+   reload_worker();future=t/('next'+v1)
+   if v1=='0.1.0-alpha19':
+    future.mkdir();blob=run('git','archive','f4d3cebfda08c6cec9c9ac711323e648bf1dfc61',cwd=R).stdout
+    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
+    run('sh','scripts/build.sh',cwd=future)
+    assert fh(future/'dist'/f'nightfall-relay-{v1}.tar.gz')=='7506c1800563555cb8c710edd67a634b85de6b9a2e05a6b7d579a66ce7a6d350'
+   else:shutil.copytree(R,future,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
+   assert (future/'VERSION').read_text()==v1+'\n' and (future/'payload/usr/share/nightfall-relay/VERSION').read_text()==v1+'\n'
+   shutil.copyfile(pub,future/'release-key.pub');run('sh','scripts/build.sh',cwd=future)
+   archive=future/'dist'/f'nightfall-relay-{v1}.tar.gz';expected=fh(archive)
+   detached=archive.with_suffix(archive.suffix+'.sig');run('usign','-S','-m',archive,'-s',priv,'-x',detached,env=env)
+   (t/'fixture-offer').write_text(f'https://github.com/Nikolai752/nightfall-relay/releases/download/v{v1}/nightfall-relay-{v1}.tar.gz\n'+str(archive.relative_to(t))+'\n')
+   shutil.rmtree(meta);run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
+   install={'version':v1,'sha256':expected};assert recheck()['state']=='available'
+   assert rpc_call('install',install)['accepted'];s=job();assert s['state']=='success' and s['current']==v1,s
+   assert (app/'VERSION').read_text()==v1+'\n' and key.read_bytes()==pub.read_bytes()
+   assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n'
+   for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
+  print(f'PASS signed alpha16→alpha17→alpha19→{target} on the same fixture router')
  print('PASS: RPC→queued worker→real usign/ucode→TAR installer, local key, missing/changed signature or offer, channel, expiry, TLS redirect policy, hash, space, concurrent confirmation, rollback & confirmed version. No production release or real router used.')

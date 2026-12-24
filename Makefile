@@ -1,7 +1,7 @@
 # Feed recipe for SDK-based official APK build. No kernel module, architecture-dependent binary or host code.
 include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-nightfall-relay
-PKG_VERSION:=0.1.0_alpha19
+PKG_VERSION:=0.1.0_alpha20
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 include $(INCLUDE_DIR)/package.mk
@@ -26,8 +26,12 @@ endef
 define Package/luci-app-nightfall-relay/install
 	$(INSTALL_DIR) $(1)
 	$(CP) ./payload/* $(1)/
-	chmod 755 $(1)/usr/libexec/rpcd/nightfall.relay $(1)/usr/libexec/nightfall-relay-sampler $(1)/usr/libexec/nightfall-relay-history $(1)/etc/init.d/nightfall-relay-history $(1)/usr/libexec/nightfall-relay-update $(1)/usr/libexec/rpcd/nightfall.relay.update $(1)/etc/init.d/nightfall-relay-update-job $(1)/usr/libexec/nightfall-relay-leds $(1)/etc/init.d/nightfall-relay-leds
+	chmod 755 $(1)/usr/libexec/rpcd/nightfall.relay.names $(1)/usr/libexec/nightfall-relay-names-sync $(1)/etc/init.d/nightfall-relay-names-sync $(1)/usr/libexec/rpcd/nightfall.relay $(1)/usr/libexec/nightfall-relay-sampler $(1)/usr/libexec/nightfall-relay-history $(1)/etc/init.d/nightfall-relay-history $(1)/usr/libexec/nightfall-relay-update $(1)/usr/libexec/rpcd/nightfall.relay.update $(1)/etc/init.d/nightfall-relay-update-job $(1)/usr/libexec/nightfall-relay-leds $(1)/etc/init.d/nightfall-relay-leds
 	$(RM) $(1)/usr/share/luci/menu.d/zz-nightfall-relay-overview.json
+	# Standard OpenWrt APK postinst enables/starts every packaged init.d entry,
+	# even with administrator credentials retained from an older installation.
+	# Keep local manual names; the optional network worker belongs to TAR only.
+	$(RM) $(1)/etc/init.d/nightfall-relay-names-sync $(1)/usr/libexec/nightfall-relay-names-sync $(1)/usr/share/nightfall-relay/names-sync.uc
 endef
 define Package/luci-app-nightfall-relay/preinst
 #!/bin/sh

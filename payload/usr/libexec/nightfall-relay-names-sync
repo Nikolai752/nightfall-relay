@@ -1,0 +1,121 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Optional standalone worker. No calls from LuCI polling, history or snapshot.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+D=/tmp/nightfall-relay-names
+C=/etc/nightfall-relay-names-sync.json
+CA=/etc/nightfall-relay-names-sync.ca
+U=/usr/share/nightfall-relay/names-sync.uc
+FILE="$D/upstream.tsv"
+work='';waitpid='';configtmp='';catmp=''
+# No details from the endpoint or credentials are ever written to stdout/stderr.
+fail(){ exit 1; }
+secure_file(){ [ ! -L "$1" ] && [ -f "$1" ] && ls -ldn "$1" | awk '$1=="-rw-------" && $3==0{ok=1} END{exit !ok}'; }
+secure_dir(){ [ ! -L "$D" ] && [ -d "$D" ] && ls -ldn "$D" | awk '$1=="drwx------" && $3==0{ok=1} END{exit !ok}'; }
+clear(){ if secure_dir && secure_file "$FILE"; then rm -f "$FILE"; fi; }
+cleanup(){ if [ -n "$work" ] && secure_dir; then for f in endpoint login request response all batch rows final before after aps raw pass profile trust; do rm -f "$work/$f";done; rmdir "$work" 2>/dev/null || :;fi;work=''; }
+finish(){ [ -z "$configtmp" ] || rm -f "$configtmp"; [ -z "$catmp" ] || rm -f "$catmp"; cleanup; }
+trap '[ -z "$waitpid" ] || kill "$waitpid" 2>/dev/null || :; clear; exit 0' HUP TERM INT
+trap finish EXIT
+[ "$(id -u)" = 0 ] || fail
+if [ ! -e "$D" ] && [ ! -L "$D" ];then mkdir -m 700 "$D" 2>/dev/null || :;fi
+secure_dir || fail
+[ ! -L "$D/lock" ] || fail
+if [ ! -e "$D/lock" ];then (set -C; : > "$D/lock") 2>/dev/null || :; fi
+secure_file "$D/lock" || fail
+command -v flock >/dev/null 2>&1 || fail
+exec 9>>"$D/lock"
+flock -n 9 || fail
+[ ! -e "$FILE" ] && [ ! -L "$FILE" ] || secure_file "$FILE" || fail
+# Recover only private work dirs from an interrupted previous instance. The lock
+# excludes active workers; never traverse symlinks or remove unrelated files.
+for old in "$D"/.sync.*;do
+ [ -d "$old" ] && [ ! -L "$old" ] && ls -ldn "$old" | awk '$1=="drwx------" && $3==0{ok=1} END{exit !ok}' || continue
+ work=$old;cleanup
+done
+# A bounded private workspace with fixed files. No persistent token/response storage.
+work=$(mktemp -d "$D/.sync.XXXXXX") || fail
+fingerprint(){ secure_file "$C" && secure_file "$CA" && [ "$(wc -c < "$C")" -le 4096 ] && [ "$(wc -c < "$CA")" -le 65536 ] && sha256sum "$C" "$CA" | cut -d' ' -f1; }
+# Only AP associations, no FDB, leases, neighbor-table or internet queries.
+associations(){
+ iw dev > "$work/aps" 2>/dev/null || return 1
+ [ "$(wc -c < "$work/aps")" -le 65536 ] || return 1
+ awk '$1=="Interface"{i=$2} $1=="type"&&$2=="AP"&&i~/^[a-zA-Z0-9_.-]+$/&&length(i)<=15{print i}' "$work/aps" | sort -u > "$work/raw"
+ [ "$(wc -l < "$work/raw")" -le 16 ] || return 1
+ : > "$work/aps"
+ while IFS= read -r i;do
+  (ulimit -f 256; exec iw dev "$i" station dump) > "$work/endpoint" 2>/dev/null || return 1
+  awk '$1=="Station"{print tolower($2)}' "$work/endpoint" >> "$work/aps"
+ done < "$work/raw"
+ awk 'length($0)==17&&$0!="00:00:00:00:00:00"&&$0~/^[0-9a-f][02468ace]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/{n[$0]++} END{for(m in n)if(n[m]==1)print m}' "$work/aps" | sort | head -n 256 > "$1"
+}
+request(){
+ # --resolve pins the numeric private LAN address while TLS checks the hostname
+ # and provisioned CA. No DNS, proxies, redirects, cleartext or URLs from server.
+ code=$(ulimit -f 32; curl -q --silent --fail --proto '=https' --proto-redir '=https' --tlsv1.2 --noproxy '*' --proxy '' --http1.1 --max-redirs 0 --connect-timeout 3 --max-time 5 --max-filesize 16384 --cacert "$work/trust" --resolve "$host:443:$ip" --header 'Content-Type: application/json' --data-binary "@$work/request" --output "$1" --write-out '%{http_code}' --url "https://$host/ubus" 2>/dev/null) || return 1
+ [ "$code" = 200 ] && secure_file "$1" && [ "$(wc -c < "$1")" -le 16384 ]
+}
+cycle(){
+ fingerprint > "$work/before" || return 1
+ # Snapshot both files together while holding the provisioner lock. A direct
+ # root edit mid-cycle cannot change hostname, credential or CA in flight.
+ cp "$C" "$work/profile" && cp "$CA" "$work/trust" && secure_file "$work/profile" && secure_file "$work/trust" || return 1
+ sha256sum "$work/profile" "$work/trust" | cut -d' ' -f1 > "$work/endpoint"
+ cmp -s "$work/before" "$work/endpoint" || return 1
+ ucode "$U" endpoint "$work/profile" > "$work/endpoint" 2>/dev/null || return 1
+ ip=$(sed -n '1p' "$work/endpoint");host=$(sed -n '2p' "$work/endpoint")
+ # Refuse a routed/WAN destination: the configured endpoint must be on br-lan.
+ route=$(ip -4 route get "$ip" 2>/dev/null) || return 1
+ printf '%s\n' "$route" | awk 'NR==1{for(i=1;i<=NF;i++){if($i=="via")bad=1;if($i=="dev" && $(i+1)=="br-lan")ok=1}} END{exit !(ok&&!bad)}' || return 1
+ associations "$work/all" || return 1
+ [ -s "$work/all" ] || { clear;return 0; }
+ now=$(date +%s) || return 1
+ ucode "$U" login "$work/profile" > "$work/request" 2>/dev/null || return 1
+ request "$work/login" && ucode "$U" session "$work/login" >/dev/null 2>&1 || return 1
+ : > "$work/rows"
+ first=1
+ while [ "$first" -le 256 ];do
+  last=$((first+31));sed -n "${first},${last}p" "$work/all" > "$work/batch"
+  [ -s "$work/batch" ] || break
+  ucode "$U" lookup "$work/login" "$work/batch" > "$work/request" 2>/dev/null || return 1
+  request "$work/response" || return 1
+  ucode "$U" rows "$work/response" "$work/batch" "$now" >> "$work/rows" 2>/dev/null || return 1
+  first=$((last+1))
+ done
+ # The restricted role cannot destroy sessions. Its verified 60-second idle
+ # timeout revokes the token automatically; do not make out-of-role requests.
+ # Recheck association and config after request so departed clients are never cached.
+ associations "$work/after" && fingerprint > "$work/endpoint" && cmp -s "$work/before" "$work/endpoint" || return 1
+ awk -F '\t' 'NR==FNR{a[$0]=1;next} $2 in a{print}' "$work/after" "$work/rows" > "$work/final"
+ [ "$(wc -l < "$work/final")" -le 256 ] && [ "$(wc -c < "$work/final")" -le 65536 ] || return 1
+ secure_file "$work/final" || return 1
+ mv -f "$work/final" "$FILE"
+}
+case "${1:-run}" in
+ configure)
+  # Run after stopping service; input password from controlling tty with echo off.
+  [ "$#" = 4 ] && [ -f "$4" ] && [ ! -L "$4" ] && [ "$(wc -c < "$4")" -le 65536 ] || fail
+  for x in "$C" "$CA";do [ ! -e "$x" ] && [ ! -L "$x" ] || secure_file "$x" || fail;done
+  printf 'Пароль служебной учётной записи Nightfall: ' >/dev/tty
+  IFS= read -r -s password </dev/tty || fail
+  printf '\nПовторите пароль: ' >/dev/tty
+  IFS= read -r -s confirm </dev/tty || fail
+  printf '\n' >/dev/tty
+  [ "$password" = "$confirm" ] || fail;unset confirm
+  printf '%s' "$password" > "$work/pass";unset password
+  configtmp=$(mktemp /etc/.relay-names-config.XXXXXX) || fail
+  catmp=$(mktemp /etc/.relay-names-ca.XXXXXX) || fail
+  ucode "$U" provision "$2" "$3" "$work/pass" > "$configtmp" 2>/dev/null || fail
+  cp "$4" "$catmp" && secure_file "$catmp" && secure_file "$configtmp" || fail
+  # Withdraw the old credential before changing CA; interruption leaves no
+  # active profile, never an old password paired with a different trust root.
+  clear;rm -f "$C" || fail
+  mv "$catmp" "$CA" && mv "$configtmp" "$C" || fail;catmp='';configtmp=''
+  printf 'Настройки сохранены. Служба не запущена.\n';;
+ clear) clear;;
+ once) clear; cycle || { clear;fail; };;
+ run) clear;while :;do cycle || clear;cleanup;work=$(mktemp -d "$D/.sync.XXXXXX") || fail;sleep 120 & waitpid=$!;wait "$waitpid" || :;waitpid='';done;;
+ *) fail;;
+esac

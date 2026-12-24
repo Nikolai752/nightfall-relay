@@ -22,7 +22,7 @@ if (native && (!allowed || http.formvalue('stock') == '1')) {
     // creation of this one module request; restore before any promises resume.
     L.require('ui').then(function(ui) {
       const previousRevision = L.env.resource_version;
-      L.env.resource_version = 'nightfall-0.1.0-alpha19';
+      L.env.resource_version = 'nightfall-0.1.0-alpha20';
       try {
         return ui.instantiateView('nightfall-relay/overview');
       } finally {

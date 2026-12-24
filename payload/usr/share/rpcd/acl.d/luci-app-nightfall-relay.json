@@ -7,6 +7,9 @@
           "snapshot",
           "history",
           "clientHistory"
+        ],
+        "nightfall.relay.names": [
+          "list"
         ]
       }
     },

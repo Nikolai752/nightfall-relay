@@ -7,8 +7,8 @@ from test_snapshot import fixture,run,R
 css=(R/'payload/www/luci-static/nightfall-relay/dashboard.css').read_text()
 view=(R/'payload/www/luci-static/resources/view/nightfall-relay/overview.js').read_text()
 t,p,_=fixture();sample=run(p);t.cleanup()
-base={'current':'0.1.0-alpha19','state':'idle','configured':True,'canUpdate':True}
-offer={**base,'state':'available','version':'0.1.0-alpha20','sha256':'a'*64,'notes':'<em>Тестовая версия</em>','checked':1700000000}
+base={'current':'0.1.0-alpha20','state':'idle','configured':True,'canUpdate':True}
+offer={**base,'state':'available','version':'0.1.0-alpha21','sha256':'a'*64,'notes':'<em>Тестовая версия</em>','checked':1700000000}
 h='<meta name="viewport" content="width=device-width, initial-scale=1"><meta charset=utf-8><main id="target"></main>'
 async def main():
  async with async_playwright() as pw:
@@ -23,6 +23,7 @@ async def main():
     window.visibility=hidden=>{m.hidden=hidden;document.dispatchEvent(new Event('visibilitychange'))};
     const rpc={declare:s=>async(...args)=>{
      if(s.object==='session')return m.access;
+     if(s.object==='nightfall.relay.names')return {ok:true,manual:{},upstream:{},now:Math.floor(Date.now()/1000)};
      if(s.object==='nightfall.relay')return s.method==='snapshot'?data:{version:1,state:'ok',samples:[],radios:[],events:[]};
      if(s.object!=='nightfall.relay.update')throw Error('wrong object');
      if(s.method==='status'){m.statusCalls++;if(m.lost)throw Error('unavailable');return structuredClone(m.state)}
@@ -42,16 +43,16 @@ async def main():
    await pg.keyboard.press('Escape');await dlg.wait_for(state='hidden');assert not await pg.evaluate('m.ins.length')
    await install.click();await dlg.get_by_role('button',name='Отмена').click();assert not await pg.evaluate('m.ins.length')
    await install.click();await pg.evaluate("()=>{m.state.sha256='b'.repeat(64);visibility(true);visibility(false)}")
-   await panel.get_by_text('b'*64,exact=True).wait_for();await dlg.get_by_role('button',name='Установить 0.1.0-alpha20').click();assert not await pg.evaluate('m.ins.length')
-   await install.click();await dlg.get_by_role('button',name='Установить 0.1.0-alpha20').click()
-   assert await pg.evaluate("JSON.stringify(m.ins)===JSON.stringify([['0.1.0-alpha20','b'.repeat(64)]])")
-   await pg.evaluate("()=>{m.state={...m.state,state:'installing',current:'0.1.0-alpha19'}}");await refresh.click()
+   await panel.get_by_text('b'*64,exact=True).wait_for();await dlg.get_by_role('button',name='Установить 0.1.0-alpha21').click();assert not await pg.evaluate('m.ins.length')
+   await install.click();await dlg.get_by_role('button',name='Установить 0.1.0-alpha21').click()
+   assert await pg.evaluate("JSON.stringify(m.ins)===JSON.stringify([['0.1.0-alpha21','b'.repeat(64)]])")
+   await pg.evaluate("()=>{m.state={...m.state,state:'installing',current:'0.1.0-alpha20'}}");await refresh.click()
    assert not await panel.get_by_text('Установлено',exact=True).count()
    await pg.evaluate('m.lost=true');await refresh.click();assert await panel.get_by_text('Связь с сервисом временно недоступна;',exact=False).is_visible()
-   await pg.evaluate("()=>{m.lost=false;m.state={...m.state,state:'success',current:'0.1.0-alpha20'}}");await refresh.click();await panel.get_by_text('Обновление подтверждено: установлена версия 0.1.0-alpha20.',exact=True).wait_for()
+   await pg.evaluate("()=>{m.lost=false;m.state={...m.state,state:'success',current:'0.1.0-alpha21'}}");await refresh.click();await panel.get_by_text('Обновление подтверждено: установлена версия 0.1.0-alpha21.',exact=True).wait_for()
    await pg.evaluate('(b)=>{m.state={...b};m.access=false}',base);await refresh.click()
    assert await check.is_disabled() and await auto.is_disabled()
-   await pg.evaluate('m.access=true');await pg.evaluate("()=>{m.state={state:'unconfigured',current:'0.1.0-alpha19',configured:false,canUpdate:false,error:'key_missing'}}")
+   await pg.evaluate('m.access=true');await pg.evaluate("()=>{m.state={state:'unconfigured',current:'0.1.0-alpha20',configured:false,canUpdate:false,error:'key_missing'}}")
    await refresh.click();await panel.get_by_text('Не настроено',exact=True).wait_for();assert await check.is_disabled() and not await install.is_visible()
    await pg.evaluate('(b)=>{m.state={...b};localStorage.clear()}',base);await refresh.click()
    await auto.check();assert await pg.evaluate('m.checks.length===1 && m.ins.length===1')

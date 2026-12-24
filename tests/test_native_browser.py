@@ -13,7 +13,7 @@ from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
 v=(R/'VERSION').read_text().strip()
-p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18'],action='append');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
 stock=args.stock.resolve();shots=args.shots
 if shots: shots.mkdir(parents=True,exist_ok=True)
 uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
@@ -34,20 +34,33 @@ sample['network'].update(gateway4='192.0.2.1');sample['leds']='good';sample['led
 aps=[]
 for j,(mhz,channel,n) in enumerate([(2412,1,3),(5180,36,5)]):
  clients=[dict(mac=f'02:00:00:00:{j:02x}:{i+1:02x}',name=['Датчик','Телефон','Планшет','Ноутбук','Телевизор'][i],ip=f'192.0.2.{10+5*j+i}',signal=-63+i,rxPhy=72.2+i*60,txPhy=65+i*60,seconds=2600+i*300) for i in range(n)]
- aps.append(dict(ifname=f'phy{j}-ap0',phy=j,ssid='Дом',mhz=mhz,channel=channel,stationsOk=True,width=20 if j==0 else 80,clients=clients))
+ aps.append(dict(ifname=f'phy{j}-ap0',bssid=f'02:00:00:cd:aa:{j+1:02x}',phy=j,ssid='Дом',mhz=mhz,channel=channel,stationsOk=True,limited=False,width=20 if j==0 else 80,clients=clients))
 sample['aps']=aps
 
 class State:
- def __init__(self):self.current='old';self.legacy_template=False;self.n=0;self.requests=[]
+ def __init__(self):self.current='old';self.legacy_template=False;self.n=0;self.requests=[];self.manual={};self.upstream={};self.empty_band=None;self.name_writes=0;self.branch03=False;self.link_down=False
  def rpc(self,req):
   obj,meth=req.get('params',[None,None,None])[:3][1:3] if req.get('method')=='call' else (None,None)
   if obj=='nightfall.relay' and meth=='snapshot':
    self.n+=1;d=copy.deepcopy(sample);j=self.n;d['links'][0]['rxBytes']+=j*7210000;d['links'][0]['txBytes']+=j*1300000;d['system']['uptime']+=5*j;d['system']['cpuTotal']+=j*300;d['system']['cpuIdle']+=j*273
+   if self.current=='new':
+    for ap in d['aps']:
+     for i,c in enumerate(ap['clients']):
+      c['rxBytes']=(10+i)*17000+j*(19000+300*i);c['txBytes']=(8+i)*39000+j*(31000+900*i);c['seconds']+=j*5
+    if self.branch03:d['aps'][0]['clients']=[];d['aps'][1]['clients']=d['aps'][1]['clients'][:3]
+    if self.link_down:d['links'][0].update(status='down',bssid=None)
+   if self.current=='new' and self.empty_band is not None:d['aps'][self.empty_band]['clients']=[]
+  elif obj=='nightfall.relay.names' and meth in ('list','set'):
+   if meth=='set':
+    arg=req['params'][3];self.name_writes+=1
+    if arg['name']:self.manual[arg['mac']]=arg['name']
+    else:self.manual.pop(arg['mac'],None)
+   d=dict(ok=True,now=int(time.time()),manual=dict(self.manual),upstream=self.upstream)
   elif obj=='nightfall.relay' and meth in ('history','clientHistory'):
    now=int(time.time());delta=[-61,-62,-63,-64,-63,-61,-59,-58,-60,-62,-59,-61];peer=link['ifname']+'|'+link['bssid']+'|5180'
    rows=[dict(epoch=now-(120-i)*30,uptime=12300+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=delta[i%len(delta)],noise=-95,snr=34,rxPhy=648.5-(i%4)*72.1,txPhy=432.3+(i%4)*72.1,state='up',ping='ok',latency=.5+(i%8)*.1,gateway='192.0.2.1') for i in range(121)]
    d=dict(version=1,state='ok',now=now,samples=rows,radios=[dict(phy=j,mhz=a['mhz'],noise=-94,busy=18+j*7) for j,a in enumerate(aps)],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=aps[1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up'),dict(epoch=now-170,previousEpoch=now-200,type='wds-down')])
-  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
+  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
   elif obj=='session' and meth=='access':d={'access':True}
   elif obj=='file' and meth=='list':d={'entries':[]}
   elif obj=='luci' and meth=='getFeatures':d={}
@@ -75,7 +88,10 @@ with tempfile.TemporaryDirectory() as td:
   return target/'nightfall-relay-0.1.0-alpha18'
  owner18=historical_alpha18('owner',args.owner18,'99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed')
  other18=historical_alpha18('other',args.other18,'56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a')
- state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'new':new};rendered={}
+ from19=tmp/'from19';from19.mkdir()
+ src=subprocess.check_output(['git','archive','f4d3cebfda08c6cec9c9ac711323e648bf1dfc61','payload'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from19,filter='data')
+ state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'new':new};rendered={}
  for key,base in roots.items():
   for route in ['overview','nightfall-relay']:
    rendered[key,route]=subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(base),str(stock),route,'1' if key in ('alpha16','old','owner18') else '0','0'])
@@ -111,18 +127,19 @@ with tempfile.TemporaryDirectory() as td:
   assert not any('overview.js?' in q or 'dashboard.css' in q for q in state.requests[after:]),state.requests[after:]
   if shots:diag.screenshot(path=str(shots/'diagnosis-alpha16-cache-alpha17-rpc.png'),full_page=True)
   hist.close();print('PASS exact historical alpha16→alpha17: alpha17 from RPC, old alpha16 JS/layout/CSS served only from browser cache')
-  # Cold load and three warm-cache upgrades, maintaining the same firmware
+  # Cold load and four warm-cache upgrades, maintaining the same firmware
   # revision and origin. Both route transitions are exercised. Owner and
   # alternate alpha18 have the same version but different actual assets.
   sizes=[(1280,916,'dark'),(1280,916,'light'),(390,844,'dark'),(390,844,'light'),(320,700,'dark'),(320,700,'light')]
-  for predecessor in (['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18'):
+  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19'))):
    for width,height,mode in sizes:
     context=browser.new_context(viewport={'width':width,'height':height},color_scheme=mode,locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
     def opened(route):
      page.goto(base+route);page.locator('.nr-map-flow').wait_for(timeout=15000);page.locator('header .nr-nav-mark').wait_for(timeout=10000);page.wait_for_function('window.L.loaded===true')
      page.wait_for_function("document.querySelector('#nr-css')?.sheet != null")
     def fork_contrast():
-     return page.locator('.nr-map-fork').evaluate("""el => {
+     target=page.locator('.nr-map-branches') if page.locator('.nr-map-branches').count() else page.locator('.nr-map-fork')
+     return target.evaluate("""el => {
       const color=v=>v.trim().replace('#','').match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
       const lum=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
       const st=getComputedStyle(el), a=lum(color(st.getPropertyValue('--map-fork'))), b=lum(color(st.getPropertyValue('--map-bg')));
@@ -136,7 +153,7 @@ with tempfile.TemporaryDirectory() as td:
       const bg=el=>{for(let p=el;p;p=p.parentElement){let s=getComputedStyle(p).backgroundColor;let x=rgba(s);if(x.length===3 || x[3]===1)return s}return getComputedStyle(document.body).backgroundColor};
       return ['strong','time','.nr-min'].map(sel=>{const el=row.querySelector(sel);if(!el)throw Error('Missing journal '+sel);const c=getComputedStyle(el).color,b=bg(el),l=lum(rgba(c)),m=lum(rgba(b));return {selector:sel,fg:c,bg:b,ratio:(Math.max(l,m)+.05)/(Math.min(l,m)+.05)}});
      }""")
-    expected='0.1.0-alpha17'   if predecessor=='old' else '0.1.0-alpha18'
+    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19'}.get(predecessor,'0.1.0-alpha18')
     if predecessor!='cold':
      state.current=predecessor;opened('overview')
      assert expected in page.locator('.nr-foot').inner_text()
@@ -158,7 +175,7 @@ with tempfile.TemporaryDirectory() as td:
      assert page.locator('.nr').get_attribute('data-relay-ui')==v
      assert fork_contrast()>=3.0
      if oldcontrast is not None:assert fork_contrast()>oldcontrast
-     assert page.locator('.nr-map-fork').evaluate("(el)=>getComputedStyle(el).borderBottomWidth")=='2px'
+     assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
      assert page.locator('.nr-linkdots').first.evaluate("(el)=>getComputedStyle(el).backgroundImage").count('2px')>=1
      assert page.locator('.nr-map-node.router > .nr-min').inner_text()=='SSID: Дом · 5 ГГц'
      assert page.locator('.nr-overview-lower > .nr-graph').count()==1
@@ -237,7 +254,55 @@ with tempfile.TemporaryDirectory() as td:
      if width==320:assert 'resources' in scroll_cases,(route,scroll_cases)
      page.evaluate('window.scrollTo(0,0)')
      print(f'PASS sections {route} {width} {mode}: 3 modal buttons, actual contents, scroll={scroll_cases}, keyboard trap and restored focus',flush=True)
+    def check_band_dialogs(route,capture=False):
+     # Use the deployed map button, not a feature-only fixture or a JS method.
+     # A true modal must not jump to or expand the underlying client section.
+     for index,(band_key,label,want) in enumerate([('2.4','2,4 ГГц',3),('5','5 ГГц',5)]):
+      button=page.locator('button[data-map-band="'+band_key+'"]');button.scroll_into_view_if_needed();button.focus()
+      before=page.locator('.nr-wifi-section').get_attribute('open');scroll=page.evaluate('scrollY')
+      assert button.get_attribute('aria-haspopup')=='dialog'
+      button.press('Enter')
+      dialog=page.locator('#nr-detail-dialog[open]');title=dialog.locator('#nr-dialog-title')
+      expect(title).to_have_text('Клиенты · '+label)
+      expect(page.locator('dialog[open]')).to_have_count(1)
+      assert page.locator('.nr-wifi-section').get_attribute('open')==before
+      assert abs(page.evaluate('scrollY')-scroll)<3,(route,band_key,'jump into lower list')
+      rows=dialog.locator('.nr-band-modal-list button[data-detail]')
+      expect(rows).to_have_count(want)
+      # A single page has no inert navigation, and the fifth client fits
+      # on a 390x844 phone (regression reported from the first screenshot).
+      expect(dialog.locator('.nr-band-modal-pager')).not_to_be_visible()
+      if width>=390:
+       assert rows.last.evaluate("""el=>{const r=el.getBoundingClientRect(),list=el.closest('.nr-band-modal-list').getBoundingClientRect(),shell=el.closest('dialog').getBoundingClientRect();return r.top>=Math.max(list.top,shell.top)-2&&r.bottom<=Math.min(list.bottom,shell.bottom,innerHeight)+2}"""),(route,band_key,width,'last row cut off')
+      assert all(x.startswith('client|phy'+str(index)+'-ap0|') for x in rows.evaluate_all("els=>els.map(e=>e.dataset.detail)"))
+      assert dialog.evaluate("el=>{const r=el.getBoundingClientRect();return r.left>=-1 && r.top>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 && el.scrollWidth<=el.clientWidth+1}")
+      if capture and band_key=='5' and width==390 and shots:
+       page.screenshot(path=str(shots/f'relay-{width}-{mode}-clients.png'),animations='disabled')
+       if args.gallery:page.screenshot(path=str(args.gallery/f'clients-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
+      # Inside this modal, client details replace (not nest) the current view.
+      key=rows.first.get_attribute('data-detail');rows.first.press('Enter');expect(page.locator('dialog[open]')).to_have_count(1)
+      back=dialog.get_by_role('button',name='Назад к списку',exact=True);expect(back).to_be_visible()
+      assert not dialog.locator('.nr-band-modal-list').count()
+      back.press('Enter')
+      expect(title).to_have_text('Клиенты · '+label)
+      expect(dialog.locator('button[data-detail="'+key+'"]')).to_be_focused()
+      if route=='overview' and band_key=='5' and predecessor=='from19' and width==390 and mode=='dark':
+       # Real native poll after an AP emptied, without closing/reopening it.
+       try:
+        state.empty_band=index
+        expect(dialog.get_by_text('Нет подключённых клиентов',exact=True)).to_be_visible(timeout=12000)
+        expect(rows).to_have_count(0)
+        expect(page.locator('dialog[open]')).to_have_count(1)
+       finally:state.empty_band=None
+       expect(rows).to_have_count(want,timeout=12000)
+      if band_key=='5':dialog.get_by_role('button',name='Закрыть окно',exact=True).click()
+      else:page.keyboard.press('Escape')
+      expect(page.locator('dialog[open]')).to_have_count(0)
+      expect(button).to_be_focused()
+      assert page.locator('.nr-wifi-section').get_attribute('open')==before
+     page.evaluate('window.scrollTo(0,0)')
     check_owner_design()
+    check_band_dialogs('nightfall-relay')
     check_section_dialogs('nightfall-relay')
     opened('overview');check_owner_design()
     if predecessor=='owner18':print(f'{v} journal contrast {width}/{mode}: {journal_contrast()}',flush=True)
@@ -249,6 +314,7 @@ with tempfile.TemporaryDirectory() as td:
      if width<400:page.screenshot(path=str(shots/f'relay-{width}-{mode}-full.png'),full_page=True,animations='allow')
      if args.gallery and width in (1280,390):
       page.screenshot(path=str(args.gallery/f'{"overview" if width==1280 else "mobile"}-{v.split("-")[-1]}-{mode}.png'),full_page=width==1280,animations='allow')
+    check_band_dialogs('overview',capture=predecessor=='from19')
     check_section_dialogs('overview',capture=predecessor=='owner18')
     page.locator('.nr-map-flow').click();dialog=page.get_by_role('dialog');dialog.wait_for()
     modal=dialog.locator('.nr-modal-map')
@@ -269,7 +335,7 @@ with tempfile.TemporaryDirectory() as td:
      if args.gallery:page.screenshot(path=str(args.gallery/f'modal-{v.split("-")[-1]}-{mode}.png'),animations='disabled')
      page.keyboard.press('Escape')
     assert not errors,errors
-    context.close();print(f'PASS {predecessor} → {v}, {width} {mode}: both native routes, owner design, fresh JS/CSS, responsive, WDS dialog',flush=True)
+    context.close();print(f'PASS {predecessor} → {v}, {width} {mode}: both native routes, owner design, fresh JS/CSS, responsive, WDS and per-band dialogs',flush=True)
   # Simulate the remaining mixed-assets class: an old style/link already
   # occupies #nr-css when the new native module starts. It must not be trusted
   # merely because its element ID matches. Seed old stylesheet + loader cache.
@@ -280,7 +346,7 @@ with tempfile.TemporaryDirectory() as td:
    args_inject={'tag':stale_tag,'url':stale_url}
    page.add_init_script(script="const old = "+json.dumps(args_inject)+"""; document.addEventListener('DOMContentLoaded',()=>{
     const el=document.createElement(old.tag);el.id='nr-css';el.dataset.relayUi='0.1.0-alpha18';
-    if(old.tag==='link'){el.rel='stylesheet';el.href=old.url}else{el.textContent='.nr-map-fork{border-width:99px!important}'}
+    if(old.tag==='link'){el.rel='stylesheet';el.href=old.url}else{el.textContent='.nr-map-fork,.nr-branch-line{border-width:99px!important;stroke-width:99px!important}'}
     if(!document.getElementById('nr-css')){document.head.append(el);window.mixedFixtureInjected=true}
    },{once:true})""")
    state.current='new';page.goto(base+'nightfall-relay');page.locator('.nr-map-flow').wait_for(timeout=15000)
@@ -288,7 +354,7 @@ with tempfile.TemporaryDirectory() as td:
    assert page.evaluate('window.mixedFixtureInjected') is True
    assert page.locator('#nr-css').count()==1 and page.locator('#nr-css').evaluate('el=>el.tagName')=='LINK'
    assert page.locator('#nr-css').get_attribute('data-relay-ui')==v and v in page.locator('#nr-css').get_attribute('href')
-   assert page.locator('.nr-map-fork').evaluate('el=>getComputedStyle(el).borderBottomWidth')=='2px'
+   assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
    assert page.locator('.nr').get_attribute('data-relay-ui')==v
    context.close();print(f'PASS mixed cache: stale {stale_tag} replaced by current release CSS',flush=True)
   # Optional theme is a real second native LuCI header/footer path, too.
@@ -298,5 +364,65 @@ with tempfile.TemporaryDirectory() as td:
   assert page.locator('link[href*="nightfall-relay/cascade.css"]').count()==1
   assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not errors,errors
   context.close();print('PASS: native Nightfall Relay global theme entrypoint + stock Bootstrap fallback imports')
+  # The geometry is checked in screen coordinates, not by comparing the
+  # SVG's local path data against itself. This catches errors from native
+  # headers/wrapping, scroll, CSS zoom, mobile rearrangement and SVG scaling.
+  geometry=r'''() => {
+   const map=document.querySelector('.nr-map'),svg=map?.querySelector('.nr-map-branches');
+   if (!svg || getComputedStyle(svg).pointerEvents!=='none' || svg.getAttribute('aria-hidden')!=='true') return [];
+   const node=map.querySelector('.nr-map-node.relay').getBoundingClientRect();
+   const art=map.querySelector('.nr-map-node.relay .nr-map-art').getBoundingClientRect();
+   const rows=[...map.querySelectorAll('button[data-map-band]')].map(b=>[b.dataset.mapBand,b.getBoundingClientRect()]);
+   if (rows.length!==2) return [];
+   const mobile=Math.abs(rows[0][1].top-rows[1][1].top)<2;
+   return rows.map(([band,b])=>{
+    const line=svg.querySelector('path.nr-branch-line[data-band="'+band+'"]');
+    if (!line || !line.getAttribute('d') || !line.getScreenCTM() || !line.getTotalLength()) return {gap:999};
+    const screen=p=>new DOMPoint(p.x,p.y).matrixTransform(line.getScreenCTM());
+    const end=screen(line.getPointAtLength(line.getTotalLength())), start=screen(line.getPointAtLength(0));
+    const dx=end.x-(mobile?b.left+b.width/2:b.left),dy=end.y-(mobile?b.top:b.top+b.height/2);
+    const sx=start.x-(mobile?node.left+node.width/2:art.right),sy=start.y-(mobile?node.bottom:art.top+art.height/2);
+    return {band,mobile,dx,dy,gap:Math.max(Math.abs(dx),Math.abs(dy)),originGap:Math.hypot(sx,sy),stroke:parseFloat(getComputedStyle(line).strokeWidth)};
+   });
+  }'''
+  state.current='new';state.branch03=True;state.link_down=False
+  for width,height,mode in sizes:
+   context=browser.new_context(viewport={'width':width,'height':height},color_scheme=mode,locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
+   page.goto(base+'overview');page.locator('.nr-map-branches').wait_for(timeout=15000)
+   def aligned():
+    condition='() => {const a=('+geometry+')();return a.length===2 && a.every(p=>p.gap<=1.5 && p.originGap<=4 && p.stroke>=1.75 && p.stroke<=3)}'
+    try:page.wait_for_function(condition,timeout=4000)
+    except Exception:print('Alignment mismatch',width,mode,page.evaluate(geometry),flush=True);raise
+    return page.evaluate(geometry)
+   proof=aligned()
+   assert all(p['mobile']==(width<=650) for p in proof),proof
+   expect(page.locator('button[data-map-band="2.4"] strong')).to_have_text('0')
+   expect(page.locator('button[data-map-band="5"] strong')).to_have_text('3')
+   active='.nr-map-branch[data-band="5"]';idle='.nr-map-branch[data-band="2.4"]'
+   page.locator(active+'.flow-rx.flow-tx').wait_for(state='attached',timeout=20000)
+   assert page.locator(idle+'.flow-rx,'+idle+'.flow-tx').count()==0
+   def pulses():
+    return page.locator(active+' .nr-branch-pulse').evaluate_all("els=>els.map(el=>{let s=getComputedStyle(el);return [s.display,s.animationName,s.animationDirection]})")
+   assert all(d!='none' and name!='none' for d,name,direction in pulses()) and {x[2] for x in pulses()}=={'normal','reverse'},pulses()
+   if shots:
+    mapcard=page.locator('.nr-map-area')
+    mapcard.screenshot(path=str(shots/f'map-0-3-{width}-{mode}.png'),animations='allow')
+    if args.gallery and ((width==1280 and mode=='dark') or (width==390 and mode=='light')):mapcard.screenshot(path=str(args.gallery/f'map-clients-{v.split("-")[-1]}-{width}-{mode}.png'),animations='allow')
+   # Leave the browser at its current scroll position to exercise the screen
+   # transform. Resizing uses the same mounted map and native ResizeObserver.
+   for zoom in (1.25,0.9):
+    page.evaluate('(z)=>document.documentElement.style.zoom=String(z)',zoom);aligned()
+   page.evaluate("document.documentElement.style.zoom=''")
+   if width==1280 and mode=='dark':
+    for narrow in (390,320,1280):page.set_viewport_size({'width':narrow,'height':height});aligned()
+   page.emulate_media(reduced_motion='reduce')
+   assert all(d=='none' and n=='none' for d,n,_ in pulses()),pulses()
+   if width==390:
+    state.link_down=True
+    page.wait_for_function("document.querySelector('.nr-map-flow:not(.connected)') && !document.querySelector('.nr-map-branch.flow-rx,.nr-map-branch.flow-tx')",timeout=17000)
+    state.link_down=False
+   assert not errors,errors
+   context.close();print(f'PASS native branch map 0/3 {width} {mode}: screen-anchored ends/zoom, per-band byte deltas, opposite motion and reduced motion. Gaps {proof}',flush=True)
+  state.branch03=False;state.link_down=False
   browser.close()
  server.shutdown();server.server_close()
