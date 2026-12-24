@@ -18,7 +18,7 @@ t,fp,_=fixture();sample=run(fp);t.cleanup();sample['system'].update(routerTime='
 for ap in sample['aps']:
  if ap.get('clients'):
   original=ap['clients'][0];ap['clients']=[{**original,'mac':f'02:00:00:aa:00:{i+1:02x}','name':f'Test station {i+1}'} for i in range(12)];break
-base={'state':'idle','current':'0.1.0-alpha21','configured':True,'canUpdate':True};offer={**base,'state':'available','version':'0.1.0-alpha22','sha256':'a'*64,'expires':2147483647,'checked':1700000000}
+base={'state':'idle','current':'0.1.0-alpha21','configured':True,'canUpdate':True};offer={**base,'state':'available','version':'0.1.0-alpha23','sha256':'a'*64,'expires':2147483647,'checked':1700000000}
 class State:
  def reset(self):self.rows=0;self.history_calls=0;self.data=copy.deepcopy(sample);self.status=copy.deepcopy(base);self.calls=[];self.access=True;self.installs=[];self.leds=[]
  def rpc(self,req):
