@@ -323,6 +323,45 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  calls=len(service_state()['calls']);run('upgrade');st=service_state()
  assert not any(st[key] for key in ('led_running','led_enabled','names_running','names_enabled'))
  assert not any(x in ('leds:start','names:start') for x in st['calls'][calls:]);run('remove');assert before==snap()
+ # Exact same-version correction is only for the owner-tested a419 alpha22.
+ source=d/'alpha22-a419-source';source.mkdir()
+ blob=subprocess.check_output(['git','archive','0f7c5b58e2874032586e80f1396ff2cfc11ce7b5'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
+ subprocess.run(['sh','scripts/build.sh'],cwd=source,check=True,capture_output=True)
+ oldtar=source/'dist'/(base+'.tar.gz');assert hashlib.sha256(oldtar.read_bytes()).hexdigest()=='a419ee6de4286a174651ace751d6116ede01a90b7e0eb518f8f51cc0692977a8'
+ oldroot=d/'alpha22-a419';oldroot.mkdir()
+ with tarfile.open(oldtar) as old:old.extractall(oldroot,filter='data')
+ original22=oldroot/base
+ manifests={line.split()[1]:line.split()[0] for line in (R/'upgrade/0.1.0-alpha22-test-a419.sha256').read_text().splitlines()}
+ assert manifests=={str(f.relative_to(original22/'payload')):hashlib.sha256(f.read_bytes()).hexdigest() for f in (original22/'payload').rglob('*') if f.is_file()}
+ changed=[path for path,h in manifests.items() if hashlib.sha256((pp/'payload'/path).read_bytes()).hexdigest()!=h]
+ assert len(changed)>=2,'shipped r2 must have distinct runtime bytes (no meaningless same-version update)'
+ for mode in ('running','enabled-stopped','disabled'):
+  subprocess.run(['sh','install.sh','install'],cwd=original22,env=oldenv,capture_output=True,check=True)
+  active=mode=='running';enabled=mode!='disabled'
+  service_change(led_running=active,led_registered=active,led_enabled=enabled,led_async_stop=active,names_running=active,names_registered=active,names_enabled=enabled,names_cached=active)
+  hist=history_dir/'samples.tsv';hist.write_text('preserve a419 RAM history')
+  night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
+  saved=snap();calls=len(service_state()['calls']);run('check-upgrade');assert saved==snap() and len(service_state()['calls'])==calls
+  # Inherited signed-updater lock, even on the correct FD, cannot use this exception.
+  res=subprocess.run(['sh','-c','exec 9>>"$RELAY_TEST_ROOT/tmp/nightfall-relay-update/lock"; flock -n 9 || exit 99; RELAY_UPDATE_LOCK_HELD=1 sh ./install.sh upgrade'],cwd=pp,env=oldenv,capture_output=True)
+  assert res.returncode!=0 and res.returncode!=99 and saved==snap() and len(service_state()['calls'])==calls
+  if active:
+   leaf=root/changed[0];prior=leaf.read_bytes()
+   for data in (prior+b'/* local edit */',(pp/'payload'/changed[0]).read_bytes()):
+    leaf.write_bytes(data);edited=snap();run('check-upgrade',False);run('upgrade',False);assert edited==snap() and len(service_state()['calls'])==calls
+   leaf.write_bytes(prior);assert saved==snap()
+   fake=bin/'mv';failmark=d/'a419-rename-fail';fake.write_text('#!/bin/sh\ncase "$2" in */'+changed[-1]+') if [ ! -e "'+str(failmark)+'" ];then touch "'+str(failmark)+'";exit 1;fi;;esac\nexec /bin/mv "$@"\n');fake.chmod(0o755)
+   run('upgrade',False);assert failmark.exists() and saved==snap();fake.unlink();failmark.unlink()
+   for failure in ('names:stop','names:clear','names:start','leds:stop','leds:start','rpcd:restart'):
+    fail_once(failure);run('upgrade',False);assert saved==snap() and service_state()['led_running'] and service_state()['names_running'],failure
+  run('upgrade');assert hist.read_text()=='preserve a419 RAM history' and night.read_text()=='23 7\n'
+  assert service_state()['led_running']==active and service_state()['led_enabled']==enabled and service_state()['names_running']==active and service_state()['names_enabled']==enabled
+  assert all(f.stat().st_mode&0o777==0o600 for f in private_names)
+  # The exact final same-version package is not an allowed predecessor.
+  final=snap();calls=len(service_state()['calls']);run('check-upgrade',False);run('upgrade',False);assert final==snap() and len(service_state()['calls'])==calls
+  run('remove');night.unlink();assert before==snap()
+ print('PASS exact manual a419→r2; mixed/modified/final/inherited refusal, rollback, private data and service states preserved')
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()

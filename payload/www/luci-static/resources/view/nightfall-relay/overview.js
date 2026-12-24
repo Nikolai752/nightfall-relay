@@ -190,8 +190,9 @@ function linkDiag(h,l){
  return el('div','nr-history-quality',[el('div','nr-line',[el('div','nr-titleline',[el('strong','nr-diag-title',[icon('network'),'Диагностика LAN']),hint('diag',(last?'Последний фоновый замер: '+clock.format(last.epoch*1000)+'. ':'Нет свежего фонового замера. ')+'Ответ шлюза и состояние WDS — разные показатели. Интернет не проверяется.')]),chip(v,label)]),el('dl','nr-stats',[cell('Шлюз LAN',addrMask(local)),cell('Задержка',unit(last&&last.ping==='ok'?last.latency:null,'мс')),cell('Без ответа · 1 ч',attempts.length?lost+' / '+attempts.length+' · '+unit(lost*100/attempts.length,'%'):'—'),cell('Обрывов WDS · 1 ч',drops(h)??'—'),cell('Шум uplink',unit(last&&last.noise,'дБм')),cell('SNR uplink',unit(last&&last.snr,'дБ'))])]);
 }
 function journal(){
- const body=el('details','nr-card nr-journal');body.append(el('summary','',el('div','',[el('p','nr-k','Последний час'),el('h3','','Журнал событий')])));
- const filters=el('div','nr-event-filters'),content=el('div','nr-journal-content'),stats=el('dl','nr-event-stats');body.append(filters,content,stats);let filter='all',latestH=null,latestS=null;
+ const body=el('section','nr-card nr-journal nr-map-journal');const title=el('h3','','Журнал событий');title.id='nr-journal-title';body.setAttribute('aria-labelledby',title.id);body.append(el('div','nr-journal-heading',[el('p','nr-k','Последний час'),title]));
+ const help=hint('journal','События замечены между двумя замерами (раз в 30 с), поэтому время приблизительное. Неполный снимок не считается уходом устройства.');help.classList.add('nr-journal-help');help.firstChild.setAttribute('aria-label','Пояснение к журналу событий');
+ const filters=el('div','nr-event-filters'),content=el('div','nr-journal-content'),stats=el('dl','nr-event-stats');body.append(help,filters,content,stats);let filter='all',latestH=null,latestS=null;
  const category=e=>['join','leave','band'].includes(e.type)?'clients':'wds';
  const buttons=['all','wds','clients'].map((key,i)=>{const b=el('button','nr-control',['Все','Связь','Клиенты'][i]);b.type='button';b.dataset.filter=key;b.onclick=()=>{filter=key;update(latestH,latestS)};filters.append(b);return b});
  function update(h,s){latestH=h;latestS=s;
@@ -212,7 +213,7 @@ function journal(){
   const attempts=good?pingAttempts(h,last).filter(x=>x.epoch>=h.now-300):[],loss=attempts.filter(x=>x.ping==='loss').length;const slots=good?h.samples.filter(x=>x.epoch>=h.now-3600).length:0;stats.replaceChildren(cell('Обрывы WDS · 1 ч',drops(h)??'—'),cell('Потери LAN · 5 мин',attempts.length?loss+' / '+attempts.length:'—'),cell('Замеры',good?slots+' / 121'+(h.complete===false||h.truncated?' · неполные':''):'—'));
   const rows=list.filter(e=>filter==='all'||category(e)===filter).map(e=>{const when=el('time','',hhmm.format(e.epoch*1000));if(e.previous)when.title='Между '+clock.format(e.previous*1000)+' и '+clock.format(e.epoch*1000);
    return el('li','nr-event '+e.type,[when,el('i','nr-event-dot'),el('div','',[el('strong','',e.title),e.sub?el('span','nr-min',e.sub):null])])});
-  content.replaceChildren(...[h&&(h.truncated||h.complete===false)?el('p','nr-state','История может быть неполной.'):null,...(rows.length?[el('ul','nr-event-list',rows)]:[el('p','nr-note',good?'Подтверждённых событий нет.':historyNotice(h))]),hint('journal','События замечены между двумя замерами (раз в 30 с), поэтому время приблизительное. Неполный снимок не считается уходом устройства.')].filter(Boolean));
+  content.replaceChildren(...[h&&(h.truncated||h.complete===false)?el('p','nr-state','История может быть неполной.'):null,...(rows.length?[el('ul','nr-event-list',rows)]:[el('p','nr-note',good?'Подтверждённых событий нет.':historyNotice(h))])].filter(Boolean));
  }
  return {body,update};
 }
@@ -676,6 +677,7 @@ function details(root,renamed){
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
 const updaterVersion='0.1.0-alpha22';
+const uiRevision='0.1.0-alpha22-r2';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.
@@ -900,14 +902,14 @@ function setup(){
  // LuCI's own ?v= revision does not change on a TAR upgrade of Relay.
  // The URL and UI marker identify this distribution, independently of ubus' installed version.
  let css=document.getElementById('nr-css');
- if(typeof L.resource==='function'&&!(css?.tagName==='STYLE'&&css.dataset.relayUi===updaterVersion)){
-  const url=new URL(L.resource('../nightfall-relay/dashboard.css'),document.baseURI);url.searchParams.set('v',updaterVersion);
+ if(typeof L.resource==='function'&&!(css?.tagName==='STYLE'&&css.dataset.relayUi===uiRevision)){
+  const url=new URL(L.resource('../nightfall-relay/dashboard.css'),document.baseURI);url.searchParams.set('v',uiRevision);
   if(!css||css.tagName!=='LINK'){const link=document.createElement('link');link.id='nr-css';link.rel='stylesheet';if(css)css.replaceWith(link);else document.head.append(link);css=link}
   if(css.href!==url.href)css.href=url.href;
  }
- if(css)css.dataset.relayUi=updaterVersion;
+ if(css)css.dataset.relayUi=uiRevision;
  const root=el('div','nr'), mode=choose('Оформление страницы',[['auto','Как в системе'],['light','Светлая'],['dark','Тёмная']]);
- root.dataset.relayUi=updaterVersion;
+ root.dataset.relayUi=updaterVersion;root.dataset.relayUiRevision=uiRevision;
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
  const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
  const retry=el('button','nr-control nr-refresh nr-tool',[icon('refresh'),el('span','nr-tool-label','Обновить')]);retry.type='button';retry.title='Обновить';retry.setAttribute('aria-label','Обновить');
@@ -941,12 +943,10 @@ function setup(){
  const wifi=fold('wifi-clients','nr-card nr-wifi-section nr-secondary',[wifiHead],[wireless.body]);
  const resources=sectionCard('resources','Ресурсы','Процессор и память','grid',el('div','nr-resource-panel',[identityBox,metrics]));
  const manage=fold('manage','nr-card nr-secondary nr-links',[heading('Управление','Штатные страницы LuCI','settings')],[footerLinks,reportBox(),el('p','nr-note','Панель меняет на роутере только часы ночного режима светодиодов. Штатный обзор доступен всегда.')]);
- // Show the recent journal on first appearance; retain the user's control.
- log.body.open=true;log.body.classList.add('nr-map-journal');
  root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,privacy,screenshot,retry])]),state,alerts,lk,
  el('div','nr-overview-lower',[gr,log.body]),
  el('div','nr-secondary-grid',[resources,nt,leds]),wifi,manage,
- updates.panel,el('p','nr-foot',[foot,el('span','','Интерфейс · Nightfall Relay '+updaterVersion)]));
+ updates.panel,el('p','nr-foot',[foot,el('span','','Интерфейс · Nightfall Relay '+updaterVersion+' · r2')]));
  nameData={manual:{},upstream:{},now:0,mono:0};legacyNames=Object.fromEntries(Object.entries(load('names',{})).map(([m,n])=>[m.toLowerCase(),n]).filter(([m,n])=>goodMac(m)&&goodName(n)&&n));nameWriteAllowed=false;
  const modal=details(root,renameClient);let namesAt=-Infinity,namesBusy=false,namesToken=0;
  function redrawNames(){if(displayed&&!dead&&!document.hidden)present(displayed,false);else if(!dead&&!document.hidden)log.update(saved,displayed)}

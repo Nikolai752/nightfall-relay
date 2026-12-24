@@ -47,7 +47,7 @@ async def main():
    assert await pg.get_by_text('SNR uplink',exact=True).count()==1
    assert await pg.locator('.nr-radio-diag').count()==2
    assert await pg.locator('.nr-event.join').is_visible()
-   assert await pg.locator('.nr-map-journal').get_attribute('open') is not None
+   assert await pg.get_by_role('region',name='Журнал событий').is_visible() and await pg.locator('.nr-map-journal .nr-journal-content').is_visible()
    await pg.get_by_role('button',name='1 час',exact=True).click()
    assert await pg.get_by_role('button',name='1 час',exact=True).get_attribute('aria-pressed')=='true'
    assert await pg.locator('.nr-charttime span').count()==5

@@ -12,8 +12,10 @@ from playwright.sync_api import sync_playwright, expect
 from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
-v=(R/'VERSION').read_text().strip()
-p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20','from21'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
+v=(R/'VERSION').read_text().strip();ui_revision=v+'-r2'
+def asset_requested(urls,filename,revision):
+ return any(urlsplit(q).path.endswith('/'+filename) and urlsplit(q).query=='v='+revision for q in urls)
+p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20','from21','from22'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
 stock=args.stock.resolve();shots=args.shots
 if shots: shots.mkdir(parents=True,exist_ok=True)
 uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
@@ -81,7 +83,7 @@ class State:
      freq=other if i<40 else cur;iface='phy0-ap0' if freq==2412 else 'phy1-ap0';row.update(id=iface+'|'+m+'|'+str(freq),ifname=iface,freq=freq,gap=i in (0,40,70,71),reason='normal')
      if i==70:row.update(id=None,freq=None,signal=None,rxPhy=None,txPhy=None)
    d=dict(version=1,state='ok',now=now,samples=rows,radios=[dict(phy=j,mhz=a['mhz'],noise=-94,busy=18+j*7) for j,a in enumerate(aps)],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=aps[1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up'),dict(epoch=now-170,previousEpoch=now-200,type='wds-down')])
-  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
+  elif obj=='nightfall.relay.update' and meth=='status':d=dict(state='current',current={'alpha16':'0.1.0-alpha16','old':'0.1.0-alpha17','owner18':'0.1.0-alpha18','other18':'0.1.0-alpha18','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21','from22':'0.1.0-alpha22','new':v}[self.current],configured=True,canUpdate=True,checked=int(time.time()))
   elif obj=='session' and meth=='access':d={'access':True}
   elif obj=='file' and meth=='list':d={'entries':[]}
   elif obj=='luci' and meth=='getFeatures':d={}
@@ -123,7 +125,10 @@ with tempfile.TemporaryDirectory() as td:
  from21=tmp/'from21';from21.mkdir()
  src=subprocess.check_output(['git','archive','19a8655582117d51b752f76d7cc7fa6f4f805c1b','payload'],cwd=R)
  with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from21,filter='data')
- state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'from20':from20,'from21':from21,'new':new};rendered={}
+ from22=tmp/'from22';from22.mkdir()
+ src=subprocess.check_output(['git','archive','0f7c5b58e2874032586e80f1396ff2cfc11ce7b5','payload'],cwd=R)
+ with tarfile.open(fileobj=io.BytesIO(src)) as f:f.extractall(from22,filter='data')
+ state=State();roots={'alpha16':alpha16,'old':old,'owner18':owner18,'other18':other18,'from19':from19,'from20':from20,'from21':from21,'from22':from22,'new':new};rendered={}
  for key,base in roots.items():
   for route in ['overview','nightfall-relay']:
    rendered[key,route]=subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(base),str(stock),route,'1' if key in ('alpha16','old','owner18') else '0','0'])
@@ -163,7 +168,7 @@ with tempfile.TemporaryDirectory() as td:
   # revision and origin. Both route transitions are exercised. Owner and
   # alternate alpha18 have the same version but different actual assets.
   sizes=[(1280,916,'dark'),(1280,916,'light'),(390,844,'dark'),(390,844,'light'),(320,700,'dark'),(320,700,'light')]
-  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19','from20','from21'))):
+  for predecessor in ([] if args.map_only else ((['owner18'] if args.measure_owner_only else args.predecessor) or ('cold','old','owner18','other18','from19','from20','from21','from22'))):
    for width,height,mode in sizes:
     context=browser.new_context(viewport={'width':width,'height':height},color_scheme=mode,locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
     def opened(route):
@@ -185,10 +190,17 @@ with tempfile.TemporaryDirectory() as td:
       const bg=el=>{for(let p=el;p;p=p.parentElement){let s=getComputedStyle(p).backgroundColor;let x=rgba(s);if(x.length===3 || x[3]===1)return s}return getComputedStyle(document.body).backgroundColor};
       return ['strong','time','.nr-min'].map(sel=>{const el=row.querySelector(sel);if(!el)throw Error('Missing journal '+sel);const c=getComputedStyle(el).color,b=bg(el),l=lum(rgba(c)),m=lum(rgba(b));return {selector:sel,fg:c,bg:b,ratio:(Math.max(l,m)+.05)/(Math.min(l,m)+.05)}});
      }""")
-    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21'}.get(predecessor,'0.1.0-alpha18')
+    expected={'old':'0.1.0-alpha17','from19':'0.1.0-alpha19','from20':'0.1.0-alpha20','from21':'0.1.0-alpha21','from22':'0.1.0-alpha22'}.get(predecessor,'0.1.0-alpha18')
     if predecessor!='cold':
      state.current=predecessor;opened('overview')
      assert expected in page.locator('.nr-foot').inner_text()
+     if predecessor=='from22':
+      assert page.locator('.nr').get_attribute('data-relay-ui')==v
+      assert page.locator('.nr').get_attribute('data-relay-ui-revision') is None
+      assert asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',v)
+      assert asset_requested(page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)"),'overview.js','nightfall-'+v)
+      opened('nightfall-relay');assert page.locator('.nr').get_attribute('data-relay-ui')==v
+      assert asset_requested(page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)"),'overview.js','nightfall-'+v)
      oldrev=page.evaluate('L.env.resource_version')
      oldcontrast=fork_contrast() if predecessor=='owner18' else None
      if predecessor=='owner18':print(f'owner18 old journal contrast {width}/{mode}: {journal_contrast()}',flush=True)
@@ -196,15 +208,19 @@ with tempfile.TemporaryDirectory() as td:
     else:oldrev=None;oldcontrast=None
     state.current='new';i=len(state.requests);opened('nightfall-relay')
     assert v in page.locator('.nr-foot').inner_text()
-    assert v in page.locator('#nr-css').get_attribute('href')
-    assert any('overview.js?v=nightfall-'+v in q for q in state.requests[i:]),state.requests[i:]
-    assert any('dashboard.css?v='+v in q for q in state.requests[i:]),state.requests[i:]
+    assert asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
+    assert asset_requested(state.requests[i:],'overview.js','nightfall-'+ui_revision),state.requests[i:]
+    assert asset_requested(state.requests[i:],'dashboard.css',ui_revision),state.requests[i:]
     if oldrev is not None:assert oldrev==page.evaluate('L.env.resource_version')
     assert not any('menu-bootstrap.js?v=nightfall-' in q for q in state.requests)
     def check_owner_design():
      assert page.locator('#nr-css').count()==1
-     assert page.locator('#nr-css').get_attribute('data-relay-ui')==v
+     assert page.locator('#nr-css').get_attribute('data-relay-ui')==ui_revision
      assert page.locator('.nr').get_attribute('data-relay-ui')==v
+     assert page.locator('.nr').get_attribute('data-relay-ui-revision')==ui_revision
+     urls=page.evaluate("performance.getEntriesByType('resource').map(e=>e.name)")
+     assert asset_requested(urls,'overview.js','nightfall-'+ui_revision),urls
+     assert asset_requested(urls,'dashboard.css',ui_revision),urls
      assert fork_contrast()>=3.0
      if oldcontrast is not None:assert fork_contrast()>oldcontrast
      assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
@@ -396,13 +412,13 @@ with tempfile.TemporaryDirectory() as td:
   # Simulate the remaining mixed-assets class: an old style/link already
   # occupies #nr-css when the new native module starts. It must not be trusted
   # merely because its element ID matches. Seed old stylesheet + loader cache.
-  for stale_tag in ('style','link'):
+  for predecessor,stale_tag in [(pred,tag) for pred in ('owner18','from22') for tag in ('style','link')]:
    context=browser.new_context(viewport={'width':1280,'height':916},color_scheme='dark',locale='ru-RU');page=context.new_page()
-   state.current='owner18';page.goto(base+'overview');page.locator('.nr-map-flow').wait_for(timeout=15000)
+   state.current=predecessor;page.goto(base+'overview');page.locator('.nr-map-flow').wait_for(timeout=15000)
    stale_url=page.locator('#nr-css').evaluate('el=>el.href')
-   args_inject={'tag':stale_tag,'url':stale_url}
+   args_inject={'tag':stale_tag,'url':stale_url,'revision':v if predecessor=='from22' else '0.1.0-alpha18'}
    page.add_init_script(script="const old = "+json.dumps(args_inject)+"""; document.addEventListener('DOMContentLoaded',()=>{
-    const el=document.createElement(old.tag);el.id='nr-css';el.dataset.relayUi='0.1.0-alpha18';
+    const el=document.createElement(old.tag);el.id='nr-css';el.dataset.relayUi=old.revision;
     if(old.tag==='link'){el.rel='stylesheet';el.href=old.url}else{el.textContent='.nr-map-fork,.nr-branch-line{border-width:99px!important;stroke-width:99px!important}'}
     if(!document.getElementById('nr-css')){document.head.append(el);window.mixedFixtureInjected=true}
    },{once:true})""")
@@ -410,14 +426,15 @@ with tempfile.TemporaryDirectory() as td:
    page.wait_for_function("document.querySelector('#nr-css')?.sheet != null")
    assert page.evaluate('window.mixedFixtureInjected') is True
    assert page.locator('#nr-css').count()==1 and page.locator('#nr-css').evaluate('el=>el.tagName')=='LINK'
-   assert page.locator('#nr-css').get_attribute('data-relay-ui')==v and v in page.locator('#nr-css').get_attribute('href')
+   assert page.locator('#nr-css').get_attribute('data-relay-ui')==ui_revision and asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
    assert page.locator('.nr-branch-line').first.evaluate('el=>parseFloat(getComputedStyle(el).strokeWidth)')>=1.75
    assert page.locator('.nr').get_attribute('data-relay-ui')==v
-   context.close();print(f'PASS mixed cache: stale {stale_tag} replaced by current release CSS',flush=True)
+   assert page.locator('.nr').get_attribute('data-relay-ui-revision')==ui_revision
+   context.close();print(f'PASS mixed cache: {predecessor} stale {stale_tag} replaced by current release CSS',flush=True)
   # Optional theme is a real second native LuCI header/footer path, too.
   context=browser.new_context(viewport={'width':1280,'height':916},color_scheme='dark',locale='ru-RU');page=context.new_page();errors=[];page.on('pageerror',lambda e: errors.append(str(e)));state.current='new'
   page.goto(base+'overview?fixture-theme=relay');page.locator('.nr-map-flow').wait_for(timeout=15000);page.locator('header .nr-nav-mark').wait_for(timeout=10000);page.wait_for_function('window.L.loaded===true')
-  assert v in page.locator('.nr-foot').inner_text() and v in page.locator('#nr-css').get_attribute('href')
+  assert v in page.locator('.nr-foot').inner_text() and asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
   assert page.locator('link[href*="nightfall-relay/cascade.css"]').count()==1
   assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not errors,errors
   context.close();print('PASS: native Nightfall Relay global theme entrypoint + stock Bootstrap fallback imports')
