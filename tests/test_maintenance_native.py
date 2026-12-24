@@ -60,9 +60,34 @@ try:
     if width==320:page.add_style_tag(content='.nr {font-family: DejaVu Sans, sans-serif !important}')
     safe_top=44 if width==320 else 59 if width==390 else 0;safe_bottom=34 if width<650 else 0
     if width<650:page.add_style_tag(content=f'.nr{{--nr-safe-top:{safe_top}px;--nr-safe-bottom:{safe_bottom}px}}')
+    def settle_dialog(target):
+     # WebKit may expose the correct layout before its top-layer hit-test surface
+     # has caught up with nr-enter's short transform. Wait for the real frame,
+     # not an arbitrary sleep, before issuing physical pointer/wheel input.
+     frame=target.evaluate_handle('n=>n.closest(".nr-dialog").querySelector(".nr-dialog-frame")')
+     page.wait_for_function('n=>n.isConnected&&n.getAnimations().every(a=>a.playState!=="running"&&!a.pending)',arg=frame,timeout=2000)
+     frame.dispose();page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     def safe_close(target):
+     if width<650:
+      geom='''(n,[top,bottom])=>{const r=n.getBoundingClientRect(),v=window.visualViewport;return r.width>=44&&r.height>=44&&r.top>=(v?.offsetTop||0)+top-1&&r.bottom<=(v?.offsetTop||0)+(v?.height||innerHeight)-bottom+1}'''
+      # Geometry must also be safe before the animation finishes.
+      assert target.evaluate(geom,[safe_top,safe_bottom]),target.evaluate('n=>n.getBoundingClientRect().toJSON()')
+     settle_dialog(target)
      if width>=650:return
-     assert target.evaluate('''(n,[top,bottom])=>{const r=n.getBoundingClientRect(),v=window.visualViewport,x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return r.width>=44&&r.height>=44&&r.top>=(v?.offsetTop||0)+top-1&&r.bottom<=(v?.offsetTop||0)+(v?.height||innerHeight)-bottom+1&&(hit===n||n.contains(hit))}''',[safe_top,safe_bottom]),target.evaluate('n=>({rect:n.getBoundingClientRect().toJSON(),viewport:{h:visualViewport?.height,top:visualViewport?.offsetTop},top:getComputedStyle(n).getPropertyValue("--nr-safe-top")})')
+     handle=target.element_handle()
+     page.wait_for_function('''({n,top,bottom})=>{const r=n.getBoundingClientRect(),v=window.visualViewport,x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return n.isConnected&&r.width>=44&&r.height>=44&&r.top>=(v?.offsetTop||0)+top-1&&r.bottom<=(v?.offsetTop||0)+(v?.height||innerHeight)-bottom+1&&(hit===n||n.contains(hit))}''',arg={'n':handle,'top':safe_top,'bottom':safe_bottom},timeout=2000)
+     handle.dispose()
+    def wheel_scroll(target,delta):
+     settle_dialog(target)
+     box=target.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+     handle=target.element_handle();start=target.evaluate('n=>n.scrollTop')
+     page.mouse.move(x,y)
+     page.wait_for_function('({n,x,y})=>{const hit=document.elementFromPoint(x,y);return hit===n||n.contains(hit)}',arg={'n':handle,'x':x,'y':y},timeout=2000)
+     page.mouse.wheel(0,delta)
+     # Actual wheel input must move the intended scrolling element, not merely
+     # a CSS overflow indicator or a neighbouring/root scroll container.
+     page.wait_for_function('({n,start})=>n.isConnected&&n.scrollTop>start',arg={'n':handle,'start':start},timeout=5000)
+     handle.dispose();return box
     panel=page.locator('.nr-update');fold=page.locator('.nr-updates-fold');fold.locator(':scope > summary').click();expect(panel.get_by_text('Готово к проверке',exact=True)).to_be_visible();expect(fold.get_by_text('23:00–07:00',exact=True)).to_be_visible();expect(fold.get_by_text('По времени роутера · сейчас 22:41',exact=True)).to_be_visible();expect(fold.get_by_text('44 КиБ / 768 КиБ',exact=True)).to_be_visible()
     expect(panel.locator('.nr-update-checklist .verified')).to_have_count(1);assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     tech=panel.locator('.nr-update-technical');expect(tech.locator('.nr-update-readiness')).not_to_be_visible();tech.locator('summary').focus();tech.locator('summary').press('Enter');expect(tech.locator('.nr-update-readiness')).to_be_visible();tech.locator('summary').press('Enter');expect(tech.locator('.nr-update-readiness')).not_to_be_visible()
@@ -71,7 +96,7 @@ try:
     # Actual client-band list and the detail window: native nested scrollbar remains wheel-operable.
     band_trigger=page.locator('.nr-map-bands button[data-map-band]').first;band_trigger.scroll_into_view_if_needed();band_trigger.evaluate("n=>n.addEventListener('click',()=>window.bandOpening={top:scrollY,gutter:innerWidth-document.documentElement.clientWidth},{capture:true,once:true})");band_trigger.click();background=page.evaluate('window.bandOpening');band=page.locator('.nr-band-dialog');expect(band).to_be_visible();safe_close(band.get_by_role('button',name='Закрыть окно'));assert page.evaluate('innerWidth-document.documentElement.clientWidth<=1'),'inert Bootstrap viewport scrollbar must not cover the modal';lst=band.locator('.nr-band-modal-list');scrollbar(band);scrollbar(lst)
     if lst.evaluate('n=>n.scrollHeight>n.clientHeight+3'):
-     box=lst.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.wheel(0,200);page.wait_for_function("document.querySelector('.nr-band-modal-list').scrollTop>0")
+     box=wheel_scroll(lst,200)
      if args.browser=='chromium' and width<650:
       lst.evaluate('n=>n.scrollTop=0');session=ctx.new_cdp_session(page);x=round(box['x']+box['width']/2);y=round(min(box['y']+box['height']-12,page.viewport_size['height']-10));end=max(round(box['y']+12),y-120)
       session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
@@ -82,7 +107,7 @@ try:
     if args.browser=='chromium' and client_overflow:assert 5<=gutter<=7,('actual dialog scrollbar width',gutter)
     if width<650:assert client_overflow,'mobile fixture must exercise actual scrolling'
     if client_overflow:
-     box=client.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.wheel(0,300);page.wait_for_function("document.querySelector('.nr-dialog[open]').scrollTop>0");close=client.get_by_role('button',name='Закрыть окно');assert close.evaluate('n=>{const b=n.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight+1}');safe_close(close)
+     box=wheel_scroll(client,300);close=client.get_by_role('button',name='Закрыть окно');assert close.evaluate('n=>{const b=n.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight+1}');safe_close(close)
      close.focus();client.evaluate('n=>n.scrollTop=0');page.keyboard.press('PageDown');page.wait_for_function("document.querySelector('.nr-dialog[open]').scrollTop>0");key_checked=True
      if args.browser=='chromium' and width<650:
       client.evaluate('n=>n.scrollTop=0');session=ctx.new_cdp_session(page);x=round(box['x']+box['width']/2);y=round(min(box['y']+box['height']-12,page.viewport_size['height']-10));end=max(round(box['y']+55),y-180)
@@ -94,7 +119,9 @@ try:
       actual=page.viewport_size;page.set_viewport_size({'width':width,'height':actual['height']-80});safe_close(close);page.set_viewport_size(actual);safe_close(close)
     if args.shots and width==390 and route=='overview':
      args.shots.mkdir(parents=True,exist_ok=True);page.screenshot(path=str(args.shots/f'client-safe-area-{args.browser}-390-{theme}.png'),animations='disabled')
-    page.keyboard.press('Escape');expect(client).not_to_be_visible();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');expect(band_trigger).to_be_focused();page.wait_for_function('p=>innerWidth-document.documentElement.clientWidth===p.gutter&&Math.abs(scrollY-p.top)<=2',arg=background,timeout=3000)
+    if width==390 and route=='overview':client.get_by_role('button',name='Закрыть окно').click()
+    else:page.keyboard.press('Escape')
+    expect(client).not_to_be_visible();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');expect(band_trigger).to_be_focused();page.wait_for_function('p=>innerWidth-document.documentElement.clientWidth===p.gutter&&Math.abs(scrollY-p.top)<=2',arg=background,timeout=3000)
     opener=fold.get_by_role('button',name='Изменить ночной режим');opener.evaluate("n=>n.addEventListener('click',()=>window.ledOpening={top:scrollY,gutter:innerWidth-document.documentElement.clientWidth},{capture:true,once:true})");opener.click();led_bg=page.evaluate('window.ledOpening');dlg=page.get_by_role('dialog',name='Светодиоды',exact=True);expect(dlg.get_by_text('Время роутера: 22:41',exact=True)).to_be_visible();safe_close(dlg.get_by_role('button',name='Закрыть окно'));page.keyboard.press('Escape');expect(dlg).not_to_be_visible();expect(opener).to_be_focused();page.wait_for_function('p=>innerWidth-document.documentElement.clientWidth===p.gutter&&Math.abs(scrollY-p.top)<=2',arg=led_bg,timeout=3000);assert not state.leds
     panel.get_by_role('button',name='Проверить обновления').click();expect(panel.get_by_text('Есть обновление',exact=True)).to_be_visible();expect(panel.locator('.nr-update-checklist .verified')).to_have_count(2)
     if args.shots and route=='overview':
