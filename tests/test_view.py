@@ -16,38 +16,42 @@ async def main():
   for viewport,mode in [((1280,900),'light'),((1280,900),'dark'),((390,844),'light'),((320,700),'dark')]:
    ctx=await br.new_context(viewport={'width':viewport[0],'height':viewport[1]},color_scheme=mode)
    pg=await ctx.new_page(); errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
-   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.endswith('dashboard.css') else harness,content_type='text/css' if r.request.url.endswith('dashboard.css') else 'text/html'))
+   await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.partition('?')[0].endswith('dashboard.css') else harness,content_type='text/css' if r.request.url.partition('?')[0].endswith('dashboard.css') else 'text/html'))
    await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview')
    await pg.evaluate('(Data)=>{window.data=Data;window.calls=0;window.fail=false}',s)
-   await pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>{if(spec.object==='session'&&spec.method==='access')return async()=>false;if(spec.object==='nightfall.relay.update'&&spec.method==='status')return async()=>({state:'unconfigured',current:'0.1.0-alpha17',configured:false,canUpdate:false,error:'key_missing'});if(spec.object==='nightfall.relay.update'&&['check','install'].includes(spec.method))return async()=>{throw Error('unexpected update action')};if(spec.object!=='nightfall.relay')throw Error('wrong RPC');return async(...args)=>{if(spec.method==='snapshot'){window.calls++;if(window.fail)throw Error('RPC denied');return structuredClone(window.data)}if(spec.method==='history'||spec.method==='clientHistory'){window.histCalls=(window.histCalls||0)+1;const now=Math.floor(Date.now()/1000),argsKey=args.join('|'),isClient=spec.method==='clientHistory';if(isClient)window.clientCalls=(window.clientCalls||0)+1;const samples=Array.from({length:121},(_,i)=>({epoch:now-3600+i*30,uptime:10000+i*30,id:i===30?null:isClient?argsKey+'|2412':'test-link',gap:i===0||i===30||i===31,signal:i===30?null:-60-i%5,rxPhy:i===30?null:585,txPhy:i===30?null:325,noise:-95,snr:35,ifname:data.links[0]?.ifname,bssid:data.links[0]?.bssid,freq:5180,state:i===30?'down':'up',gateway:'192.0.2.1',ping:i===120?'loss':i===30?'unknown':'ok',latency:i===120||i===30?null:.9}));return {version:1,state:'ok',now,samples,radios:data.aps.slice(0,2).map(a=>({phy:a.phy,mhz:a.mhz,noise:-95,busy:12.5})),events:[{epoch:now-300,previousEpoch:now-330,type:'join',mac:'02:00:00:00:12'}],complete:true,truncated:false}}throw Error('wrong RPC')}}},{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n}); document.querySelector('#target').append(v.render());}''',view)
-   await pg.get_by_text('Обновлено',exact=False).wait_for();await pg.locator('.nr-wifi-section>summary').click();await pg.locator('.nr-secondary.nr-links>summary').click();await pg.locator('.nr-map-diagnostics>summary').click();await pg.locator('.nr-secondary-grid>details').first.locator('summary').click();assert await pg.get_by_text('OpenWrt 25.12.7',exact=True).count()==1;assert await pg.get_by_text('192.0.2.2/24',exact=True).count()==2;assert await pg.get_by_text('Отключён в LAN',exact=True).count()==1;assert await pg.get_by_text('Локальные IPv4-аренды',exact=True).count()==0;assert await pg.get_by_role('link',name='Штатный обзор').get_attribute('href')=='/cgi-bin/luci/admin/status/overview?stock=1';assert await pg.locator('.nr').get_attribute('data-theme')==mode
+   await pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>{if(spec.object==='session'&&spec.method==='access')return async()=>false;if(spec.object==='nightfall.relay.update'&&spec.method==='status')return async()=>({state:'unconfigured',current:'0.1.0-alpha19',configured:false,canUpdate:false,error:'key_missing'});if(spec.object==='nightfall.relay.update'&&['check','install'].includes(spec.method))return async()=>{throw Error('unexpected update action')};if(spec.object!=='nightfall.relay')throw Error('wrong RPC');return async(...args)=>{if(spec.method==='snapshot'){window.calls++;if(window.fail)throw Error('RPC denied');return structuredClone(window.data)}if(spec.method==='history'||spec.method==='clientHistory'){window.histCalls=(window.histCalls||0)+1;const now=Math.floor(Date.now()/1000),argsKey=args.join('|'),isClient=spec.method==='clientHistory';if(isClient)window.clientCalls=(window.clientCalls||0)+1;const samples=Array.from({length:121},(_,i)=>({epoch:now-3600+i*30,uptime:10000+i*30,id:i===30?null:isClient?argsKey+'|2412':'test-link',gap:i===0||i===30||i===31,signal:i===30?null:-60-i%5,rxPhy:i===30?null:585,txPhy:i===30?null:325,noise:-95,snr:35,ifname:data.links[0]?.ifname,bssid:data.links[0]?.bssid,freq:5180,state:i===30?'down':'up',gateway:'192.0.2.1',ping:i===120?'loss':i===30?'unknown':'ok',latency:i===120||i===30?null:.9}));return {version:1,state:'ok',now,samples,radios:data.aps.slice(0,2).map(a=>({phy:a.phy,mhz:a.mhz,noise:-95,busy:12.5})),events:[{epoch:now-300,previousEpoch:now-330,type:'join',mac:'02:00:00:00:12'}],complete:true,truncated:false}}throw Error('wrong RPC')}}},{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n}); document.querySelector('#target').append(v.render());}''',view)
+   await pg.get_by_text('Обновлено',exact=False).wait_for();await pg.locator('.nr-wifi-section>summary').click();await pg.locator('.nr-secondary.nr-links>summary').click();await pg.locator('.nr-network>summary').click();await pg.locator('.nr-map-diagnostics>summary').click();await pg.locator('.nr-secondary-grid>details').first.locator('summary').click();assert await pg.get_by_text('OpenWrt 25.12.7',exact=True).count()==1;assert await pg.get_by_text('192.0.2.2/24',exact=True).count()==2;assert await pg.get_by_text('Отключён в LAN',exact=True).count()==1;assert await pg.get_by_text('Локальные IPv4-аренды',exact=True).count()==0;assert await pg.get_by_role('link',name='Штатный обзор').get_attribute('href')=='/cgi-bin/luci/admin/status/overview?stock=1';assert await pg.locator('.nr').get_attribute('data-theme')==mode
    assert await pg.get_by_text('<b>Lab tablet</b>',exact=True).count()==1
    assert await pg.locator('.nr-row b').count()==0
    assert await pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
    await pg.evaluate('''()=>{data.system.uptime+=5;data.system.cpuTotal+=200;data.system.cpuIdle+=80;data.links[0].rxBytes+=500000;data.links[0].txBytes+=50000;}''')
    await pg.get_by_role('button',name='Обновить',exact=True).click();await pg.get_by_text('60 %',exact=True).wait_for()
-   assert await pg.locator('.nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationName==='nr-link-flow'")
+   assert await pg.locator('.nr-map-flow .nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationName==='nr-link-flow'")
    await pg.emulate_media(reduced_motion='reduce')
-   assert await pg.locator('.nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationName==='none'")
+   assert await pg.locator('.nr-map-flow .nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationName==='none'")
    await pg.emulate_media(reduced_motion='no-preference')
    await pg.locator('.nr').evaluate("x=>x.classList.add('nr-page-hidden')")
-   assert await pg.locator('.nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationPlayState==='paused'")
+   assert await pg.locator('.nr-map-flow .nr-linkdots').evaluate("(x)=>getComputedStyle(x,'::before').animationPlayState==='paused'")
    await pg.locator('.nr').evaluate("x=>x.classList.remove('nr-page-hidden')")
    await pg.get_by_text('Нет ответа',exact=True).wait_for()
    assert await pg.get_by_text('SNR uplink',exact=True).count()==1
    assert await pg.locator('.nr-radio-diag').count()==2
-   assert await pg.get_by_text('Клиент появился',exact=True).is_visible()
-   await pg.locator('.nr-map-journal > summary').click()
-   await pg.get_by_role('combobox',name='Период графика',exact=True).select_option('60')
-   assert await pg.get_by_text('−60 мин',exact=True).is_visible()
+   assert await pg.locator('.nr-event.join').is_visible()
+   assert await pg.locator('.nr-map-journal').get_attribute('open') is not None
+   await pg.get_by_role('button',name='1 час',exact=True).click()
+   assert await pg.get_by_role('button',name='1 час',exact=True).get_attribute('aria-pressed')=='true'
+   assert await pg.locator('.nr-charttime span').count()==5
    assert await pg.locator('.nr-graph .curve').count()==2
-   await pg.get_by_role('combobox',name='Период графика',exact=True).select_option('15')
-   assert await pg.get_by_text('−15 мин',exact=True).is_visible()
-   await pg.get_by_role('combobox',name='Показатель графика').select_option('rx')
-   assert await pg.get_by_role('combobox',name='Период графика',exact=True).is_disabled()
+   await pg.get_by_role('button',name='15 мин',exact=True).click()
+   assert await pg.locator('.nr-charttime span').count()==5
+   await pg.get_by_role('button',name='Трафик',exact=True).click()
+   assert await pg.get_by_role('button',name='15 мин',exact=True).is_disabled()
+   assert await pg.get_by_role('button',name='5 мин',exact=True).get_attribute('aria-pressed')=='true'
    await pg.locator('.nr-graph .nr-chart-legend').get_by_text('0,8 Мбит/с',exact=True).wait_for()
    await pg.locator('.nr-graph .nr-plot').focus();await pg.keyboard.press('ArrowLeft');await pg.keyboard.press('End');
-   await pg.get_by_role('combobox',name='Показатель графика',exact=True).select_option('phy')
+   await pg.get_by_role('button',name='PHY',exact=True).click()
+   assert await pg.get_by_role('button',name='15 мин',exact=True).get_attribute('aria-pressed')=='true'
+   assert await pg.get_by_role('button',name='PHY',exact=True).get_attribute('aria-pressed')=='true'
    assert await pg.locator('.nr-graph .nr-legend-entry').count()==2
    await pg.get_by_role('button',name='Подробнее: <b>Lab tablet</b>',exact=True).click()
    await pg.get_by_role('dialog').wait_for()
@@ -55,16 +59,16 @@ async def main():
    assert await pg.get_by_role('button',name='Закрыть окно').is_visible()
    assert await pg.evaluate("document.activeElement.getAttribute('aria-label')=='Закрыть окно'")
    for _ in range(5): await pg.keyboard.press('Tab');assert await pg.evaluate("document.activeElement.closest('dialog')!==null")
-   await pg.get_by_role('combobox',name='Период графика клиента').select_option('60')
-   assert await pg.get_by_role('dialog').get_by_text('−60 мин',exact=True).is_visible()
+   await pg.get_by_role('dialog').get_by_role('button',name='1 час',exact=True).click()
+   assert await pg.get_by_role('dialog').locator('.nr-charttime span').count()==5
    await pg.wait_for_function("document.querySelectorAll('dialog .curve').length===2")
-   await pg.get_by_role('combobox',name='Показатель графика клиента').select_option('phy')
+   await pg.get_by_role('dialog').get_by_role('button',name='PHY',exact=True).click()
    assert await pg.get_by_role('dialog').locator('.nr-legend-entry').count()==2
    if os.environ.get('RELAY_SHOTS') and viewport[0] in (1280,390):
     await pg.screenshot(path=str(pathlib.Path(os.environ['RELAY_SHOTS'])/('modal-'+str(viewport[0])+'-'+mode+'.png')))
    await pg.keyboard.press('Escape');await pg.get_by_role('dialog').wait_for(state='hidden')
-   await pg.get_by_role('button',name='Подробнее',exact=True).click();await pg.get_by_role('dialog').wait_for()
-   assert await pg.get_by_role('dialog').get_by_text('BSSID',exact=True).count()==1
+   await pg.get_by_role('button',name='Подробнее о магистрали',exact=True).click();await pg.get_by_role('dialog').wait_for()
+   await pg.get_by_role('dialog').locator('.nr-modal-extra > summary').click();assert await pg.get_by_role('dialog').get_by_text('BSSID',exact=True).is_visible()
    await pg.get_by_role('button',name='Закрыть окно').click();await pg.get_by_role('dialog').wait_for(state='hidden')
    # Reproduce 0 vs 30 clients. Summary cards must stay the same height, table stays paged.
    await pg.evaluate("""()=>{window.firstClient=data.aps[0].clients[0];data.aps[0].clients=[];data.aps[1].clients=Array.from({length:30},(_,i)=>({mac:'02:00:00:00:01:'+i.toString(16).padStart(2,'0'),name:'Планшет '+String(i+1).padStart(2,'0'),ip:null,signal:-63,rxPhy:432.3,txPhy:288.2,seconds:1080}));}""")

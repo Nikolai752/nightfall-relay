@@ -2,14 +2,32 @@
 {%
 // The original route retains the native access group. Require Relay read access separately.
 const allowed = ctx.authsession && ('read' in ctx.authacl?.['access-group']?.['luci-app-nightfall-relay']);
-if (!allowed || http.formvalue('stock') == '1') {
+// The dedicated menu is accessible with Relay rights alone. Do not expose the
+// native Overview through it, whose route uses a different LuCI ACL.
+const native = ctx.path?.[2] == 'overview';
+if (native && (!allowed || http.formvalue('stock') == '1')) {
   include('admin_status/index');
+} else if (!allowed) {
+  include('header');
+  print('<p>Access denied</p>');
+  include('footer');
 } else {
   include('header');
 %}
   <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ _('Штатный обзор') }}</a></p>
   <div id="view"><div class="spinning">{{ _('Loading view…') }}</div></div>
   <script>
-    L.require('ui').then(function(ui) { ui.instantiateView('nightfall-relay/overview'); });
+    // Native LuCI keys module requests by its own firmware/package revision,
+    // which a TAR update does not change. Override it only for the synchronous
+    // creation of this one module request; restore before any promises resume.
+    L.require('ui').then(function(ui) {
+      const previousRevision = L.env.resource_version;
+      L.env.resource_version = 'nightfall-0.1.0-alpha19';
+      try {
+        return ui.instantiateView('nightfall-relay/overview');
+      } finally {
+        L.env.resource_version = previousRevision;
+      }
+    });
   </script>
 {% include('footer'); } %}

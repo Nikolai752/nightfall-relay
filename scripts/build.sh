@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export LC_ALL=C
 cd "$(dirname "$0")/.."; v=$(cat VERSION); base="nightfall-relay-$v"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

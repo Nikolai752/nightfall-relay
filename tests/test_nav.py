@@ -33,12 +33,22 @@ async def main():
   cmd=os.environ.get('CHROMIUM')
   br=await pw.chromium.launch(**({'executable_path':cmd} if cmd else {}),args=['--no-sandbox','--disable-dev-shm-usage'])
   for viewport,mode in [((1280,900),'light'),((1280,900),'dark'),((390,844),'light'),((320,700),'dark')]:
-   ctx=await br.new_context(viewport={'width':viewport[0],'height':viewport[1]},color_scheme=mode)
+   ctx=await br.new_context(viewport={'width':viewport[0],'height':viewport[1]},color_scheme=mode,has_touch=viewport[0]<=650)
    pg=await ctx.new_page();errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
-   await pg.set_content('<style>'+vendor+'</style><style media="only screen and (max-device-width:854px)">'+mobile+'</style><style id="nr-css">'+dashboard+'</style>'+native_shell)
+   await pg.set_content('<style>'+vendor+'</style><style media="only screen and (max-device-width:854px)">'+mobile+'</style><style id="nr-css" data-relay-ui="'+(R/'VERSION').read_text().strip()+'">'+dashboard+'</style>'+native_shell)
    await pg.evaluate("mode=>document.documentElement.setAttribute('data-darkmode',String(mode==='dark'))",mode)
    await pg.evaluate(boot,{'data':data,'native':native,'view':view})
    await pg.locator('header .nr-nav-mark').wait_for();await pg.wait_for_timeout(100);assert not errors,errors
+   menu=pg.locator('header #topmenu')
+   trigger=pg.locator('header .nr-burger')
+   await trigger.wait_for(state='attached')
+   if viewport[0]<=650:
+    assert await trigger.is_visible()
+    assert await trigger.get_attribute('aria-expanded')=='false' and await menu.is_hidden()
+    await trigger.focus();await pg.keyboard.press('Enter')
+    assert await trigger.get_attribute('aria-expanded')=='true' and await menu.is_visible()
+   else:
+    assert await trigger.is_hidden()
    await pg.locator('header #topmenu > li > a').filter(has_text='Status').wait_for()
    assert await pg.locator('header > .brand').get_attribute('href')=='/'
    assert await pg.locator('header > .brand').get_attribute('aria-label')=='Nightfall Relay · OpenWrt'
@@ -53,6 +63,15 @@ async def main():
    box=await dropdown.bounding_box();assert box and box['x']>=0 and box['x']+box['width']<=viewport[0]+1,box
    await pg.keyboard.press('Tab');assert await dropdown.evaluate('x=>document.activeElement===x')
    await logout.focus();assert await dropdown.is_hidden()
+   if viewport[0]<=650:
+    await trigger.focus();await pg.keyboard.press('Space');assert await menu.is_hidden()
+    await trigger.tap();assert await menu.is_visible()
+    await status.tap();await dropdown.wait_for()
+    await trigger.tap();assert await menu.is_hidden()
+    await pg.set_viewport_size({'width':1280,'height':viewport[1]})
+    assert await menu.is_visible() and await trigger.is_hidden()
+    await pg.set_viewport_size({'width':viewport[0],'height':viewport[1]})
+    await trigger.wait_for(state='visible');assert await menu.is_hidden()
    assert await pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
    if os.environ.get('RELAY_SHOTS') and viewport[0] in (1280,390):
     await pg.locator('header').screenshot(path=str(pathlib.Path(os.environ['RELAY_SHOTS'])/('header-'+str(viewport[0])+'-'+mode+'.png')))
@@ -60,6 +79,7 @@ async def main():
    await pg.wait_for_function("!document.body.classList.contains('nr-overview-active')")
    assert await pg.locator('header > .brand').inner_text()=='OpenWrt'
    assert await pg.locator('header > .brand').get_attribute('aria-label') is None
+   assert await trigger.count()==0 and await menu.is_visible()
    assert not errors,errors
    print('PASS native Bootstrap header',viewport,mode,'brand / active native menu / keyboard dropdown / logout / dispose')
    await ctx.close()

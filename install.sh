@@ -236,7 +236,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -257,10 +257,12 @@ if [ "$ACTION" = restore-overview ]; then
  exit 0
 fi
 OLD=''; OLDLIST=''; PRESERVE_STOCK=0
-# Two independently-developed alpha6 builds share a version. Match one complete
+# Independently-developed alpha6 and alpha18 builds share versions. Match one complete
 # manifest, not a combination of the individual checksums.
 matches_manifest(){
- [ -f "$1" ] || return 1
+ [ -f "$1" ] && [ ! -L "$1" ] || return 1
+ # Only a manifest authenticated by the archive checksum table is eligible.
+ [ "$(awk -v d="${1##*/}" '$2==d{print $1}' "$BASE/UPGRADE-SHA256SUMS")" = "$(hash "$1")" ] || return 1
  while read -r sum f;do
   [ -n "$f" ] && [ ! -L "$ROOT/$f" ] || return 1
   if [ "$f" = "$MENU" ] && [ ! -e "$ROOT/$f" ];then continue;fi
@@ -278,11 +280,16 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-6]) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-8]) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
- for candidate in "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-signed.sha256";do
+ case "$OLD" in
+  0.1.0-alpha6) set -- "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-signed.sha256" ;;
+  0.1.0-alpha18) set -- "$BASE/upgrade/$OLD-owner.sha256" "$BASE/upgrade/$OLD-other.sha256" ;;
+  *) set -- "$BASE/upgrade/$OLD.sha256" ;;
+ esac
+ for candidate in "$@";do
   if matches_manifest "$candidate";then OLDLIST=$candidate;break;fi
  done
  [ -n "$OLDLIST" ] || fail "Файлы версии $OLD изменены, отсутствуют или смешаны из разных сборок."
@@ -368,7 +375,7 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-7]) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -422,7 +429,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

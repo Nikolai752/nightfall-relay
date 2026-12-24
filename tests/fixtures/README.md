@@ -8,3 +8,8 @@ The alternative signed-update alpha6 is reconstructed from exact commit abf58884
 - alpha2: 08d9877a25c2479988e1f90213b8b306df304192e21d63fd28dec2e117efe679
 - alpha3: ae32ea9ae21d1dcfc31a84a0d4bed5bab6bda33256aac722580312b4ef3daddc
 - alpha4: 509085e0133465216f1039be9ff32fccd5dda3271c753d986a00e315c49588ec
+
+The two exact owner-supplied alpha18 source-only archives share a release version but differ in four runtime files. Both independently verified packages are migration fixtures, not a byte-level mixture.
+- alpha18-owner: 99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed
+- alpha18-other: 56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a
+- alpha17: 6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72, reconstructed from 9031941.

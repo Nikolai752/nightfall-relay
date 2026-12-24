@@ -9,11 +9,11 @@ s['network']['ipv6']=['2001:db8::17/64','2001:db8::abcd:ef12/64','::1/128']
 mac=s['aps'][0]['clients'][0]['mac'];h='<meta name="viewport" content="width=device-width, initial-scale=1"><meta charset=utf-8><main id="target"></main>'
 async def new(br,width,historyKind='none',four=True):
  ctx=await br.new_context(viewport={'width':width,'height':750},color_scheme='dark' if width==320 else 'light');pg=await ctx.new_page();err=[];pg.on('pageerror',lambda e:err.append(str(e)))
- await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.endswith('dashboard.css') else h,content_type='text/css' if r.request.url.endswith('dashboard.css') else 'text/html'))
+ await pg.route('http://relay.test/**',lambda r:r.fulfill(body=css if r.request.url.partition('?')[0].endswith('dashboard.css') else h,content_type='text/css' if r.request.url.partition('?')[0].endswith('dashboard.css') else 'text/html'))
  await pg.goto('http://relay.test/cgi-bin/luci/admin/status/overview');await pg.clock.install()
  await pg.evaluate('''([src,data,historyKind,four])=>{
   data.links[0].four=four;
-  window.m={data,hidden:false,calls:0,block:false,waiter:null,historyKind,update:{state:'unconfigured',current:'0.1.0-alpha17',configured:false,canUpdate:false,error:'key_missing'}};
+  window.m={data,hidden:false,calls:0,block:false,waiter:null,historyKind,update:{state:'unconfigured',current:'0.1.0-alpha19',configured:false,canUpdate:false,error:'key_missing'}};
   Object.defineProperty(document,'hidden',{get:()=>m.hidden});window.visibility=h=>{m.hidden=h;document.dispatchEvent(new Event('visibilitychange'))};
   const get=()=>{let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;d.links[0].rxBytes+=500000*m.calls;return d};
   const rpc={declare:s=>async(...args)=>{
@@ -23,8 +23,9 @@ async def new(br,width,historyKind='none',four=True):
    let l=m.data.links[0],n=Math.floor(Date.now()/1000),rows=[];
    if(m.historyKind==='old')rows=[{epoch:n-30,uptime:12300,id:l.ifname+'|02:00:00:00:00:AB|'+l.mhz,ifname:l.ifname,bssid:'02:00:00:00:00:AB',freq:l.mhz,gap:false,signal:-66,noise:-95,snr:29,rxPhy:300,txPhy:300,latency:2,gateway:'192.0.2.1',ping:'ok',state:'up'}];
    if(m.historyKind==='matching')rows=[-60,-30,0].map((dt,i)=>({epoch:n+dt,uptime:12300+i*30,id:l.ifname+'|'+l.bssid+'|'+l.mhz,ifname:l.ifname,bssid:l.bssid,freq:l.mhz,gap:i===0,signal:-66+i,noise:-95,snr:29+i,rxPhy:300,txPhy:300,latency:2+i,gateway:'192.0.2.1',ping:'ok',state:'up'}));
+   if(m.historyKind==='dense')rows=Array.from({length:121},(_,i)=>({epoch:n-3600+i*30,uptime:12300+i*30,id:i===115?null:l.ifname+'|'+l.bssid+'|'+l.mhz,ifname:l.ifname,bssid:l.bssid,freq:l.mhz,gap:i===0||i===115||i===116,signal:i===115?null:i===114?-86:-64-(i%3),noise:-95,snr:30,rxPhy:300,txPhy:250,latency:i===115||i===117?null:1+i%3,gateway:'192.0.2.1',ping:i===115?'unknown':i===117?'loss':'ok',state:i===115?'down':'up'}));
    if(m.historyKind==='unknown')rows=[{epoch:n-30,uptime:12300,id:null,ifname:l.ifname,bssid:null,freq:l.mhz,gap:true,signal:null,noise:null,snr:null,rxPhy:null,txPhy:null,ping:'unknown',state:'unknown'}];
-   return {version:1,state:'ok',now:n,samples:rows,radios:[],events:m.historyKind==='matching'?[{epoch:n-30,previousEpoch:n-60,type:'wds-peer'}]:[],complete:true,truncated:false};
+   return {version:1,state:'ok',now:n,samples:rows,radios:[],events:['matching','dense'].includes(m.historyKind)?[{epoch:n-30,previousEpoch:n-60,type:'wds-peer'}]:[],complete:true,truncated:false};
   }};
   const v=new Function('view','rpc','L',src)({extend:x=>x},rpc,{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n});document.getElementById('target').append(v.render());
  }''',[view,s,historyKind,four])
@@ -70,29 +71,31 @@ async def main():
   await pg.get_by_role('button',name='Обновить',exact=True).click()
   await pg.locator('.nr-secondary.nr-links>summary').click();await pg.get_by_role('button',name='Скопировать отчёт').click()
   report=await pg.get_by_role('textbox',name='Отчёт').input_value()
-  assert 'Сигнал -84 дБм' in report and 'SNR —' in report and 'шум —' in report,report
+  assert 'Сигнал −84 дБм' in report and 'SNR —' in report and 'шум —' in report,report
   assert not err,err;await ctx.close()
   ctx,pg,err=await new(br,390)
   await pg.evaluate('visibility(true)');await pg.clock.run_for(61000)
   await pg.evaluate("()=>{m.data.links[0].bssid='02:00:00:00:00:CC';visibility(false)}");await pg.clock.run_for(50)
   assert not await pg.get_by_text('Сигнал от основного роутера слабый уже больше минуты.',exact=True).is_visible()
   await pg.clock.run_for(65000);assert await pg.get_by_text('Сигнал от основного роутера слабый уже больше минуты.',exact=True).is_visible()
-  await pg.evaluate("m.update={state:'success',current:'0.1.0-alpha18',configured:true,canUpdate:true,version:'0.1.0-alpha18',sha256:'a'.repeat(64),keySha256:'b'.repeat(64),expires:1900000000,notes:'test'}")
-  await pg.locator('.nr-update').get_by_role('button',name='Обновить статус').click()
-  assert '0.1.0-alpha18' in await pg.locator('.nr-update').inner_text() and 'Интерфейс · Nightfall Relay 0.1.0-alpha17' in await pg.locator('.nr-foot').inner_text()
+  await pg.evaluate("m.update={state:'success',current:'0.1.0-alpha20',configured:true,canUpdate:true,version:'0.1.0-alpha20',sha256:'a'.repeat(64),keySha256:'b'.repeat(64),expires:1900000000,notes:'test'}")
+  await pg.locator('.nr-updates-fold > summary').click();await pg.locator('.nr-update').get_by_role('button',name='Обновить статус').click()
+  assert '0.1.0-alpha20' in await pg.locator('.nr-update').inner_text() and 'Интерфейс · Nightfall Relay 0.1.0-alpha19' in await pg.locator('.nr-foot').inner_text()
   assert await pg.get_by_role('button',name='Перезагрузить интерфейс').is_enabled()
   assert await pg.locator('.nr-update').get_by_text('b'*64,exact=True).is_visible()
   assert not err,err;await ctx.close()
   ctx,pg,err=await new(br,390,'unknown',False);await pg.clock.run_for(7000)
-  assert await pg.locator('.nr-map-flow').get_by_text('Wi-Fi uplink',exact=True).is_visible()
+  assert 'Wi-Fi' in await pg.locator('.nr-map-flow').inner_text()
+  await pg.locator('.nr-graph').get_by_role('button',name='5 мин',exact=True).click()
   assert await pg.locator('.nr-graph .curve').count()>0
-  assert 'Живые замеры' in await pg.locator('.nr-graph .nr-chartfoot').inner_text()
+  assert 'Живые замеры' in await pg.locator('.nr-graph .nr-chart-foot').inner_text()
   assert not err,err;await ctx.close()
   ctx,pg,err=await new(br,390,'matching');await pg.clock.run_for(7000)
-  ui=pg.get_by_role('combobox',name='Показатель графика',exact=True)
-  await ui.select_option('latency');assert await pg.locator('.nr-graph .curve').count()>0;assert 'мс' in await pg.locator('.nr-graph .nr-chart-summary').inner_text()
-  await ui.select_option('snr');assert await pg.locator('.nr-graph .curve').count()>0
-  await ui.select_option('signal');assert await pg.locator('.nr-graph .nr-rssi-zone').count()>0;assert await pg.locator('.nr-graph .nr-event-marker').count()>0
+  await pg.get_by_role('button',name='Пинг',exact=True).click();assert await pg.locator('.nr-graph .curve').count()>0
+  assert 'мс' in await pg.locator('.nr-graph .nr-chart-summary').inner_text()
+  await pg.get_by_role('button',name='SNR',exact=True).click();assert await pg.locator('.nr-graph .curve').count()>0
+  await pg.get_by_role('button',name='Сигнал',exact=True).click();assert await pg.locator('.nr-graph .nr-rssi-zone').count()>0;assert await pg.locator('.nr-graph .nr-event-marker').count()>0
+  assert await pg.locator('.nr-event.wds-peer time').get_attribute('title')
   assert await pg.get_by_text('История 3 / 121',exact=False).count()>0
   assert not err,err;await ctx.close();await br.close()
  print('PASS peer-specific report, warning continuity, separate UI/installed versions, live fallback, SNR/LAN stats and event markers')

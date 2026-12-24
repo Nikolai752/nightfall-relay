@@ -18,8 +18,9 @@ const updateInstall=rpc.declare({object:'nightfall.relay.update',method:'install
 const ms=5000, cap=301, svgNS='http://www.w3.org/2000/svg';
 const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
 const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const hhmm=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const ok=n=>typeof n==='number' && Number.isFinite(n);
-const unit=(n,u)=>ok(n)?fmt.format(n)+(u?' '+u:''):'—';
+const unit=(n,u)=>ok(n)?fmt.format(n).replace('-','−')+(u?' '+u:''):'—';
 // Per-browser conveniences only; nothing is written to the router.
 function load(k,d){try{const v=JSON.parse(localStorage.getItem('nightfall-relay:'+k));if(k==='privacyMode'&&['none','addresses','screenshot'].includes(v))return v;if(typeof d==='boolean')return typeof v==='boolean'?v:d;
  if(k==='names'&&v&&typeof v==='object'&&!Array.isArray(v))return Object.fromEntries(Object.entries(v).filter(([a,b])=>/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(a)&&typeof b==='string'&&b.length<=40).slice(0,512));
@@ -70,7 +71,12 @@ const icons={
  info:['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z','M12 11v6m0-10h.01'],
  signal:['M4 20v-4h3v4zM10 20v-9h3v9zM16 20V5h3v15z'],
  eye:['M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'], screen:['M3 5h18v14H3z','M7 9h4M7 15h4M14 9h3M14 15h3'],
- bolt:['M13 2L5 14h6l-1 8 9-13h-6z']
+ bolt:['M13 2L5 14h6l-1 8 9-13h-6z'],
+ pin:['M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z','M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z'],
+ pulse:['M3 12h4l3-7 4 14 3-7h4'], shield:['M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z','M8.5 12l2.5 2.5 4.5-5'],
+ grid:['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+ bulb:['M9 18h6M10 21h4','M12 3a6 6 0 0 0-3 11c.6.6 1 1.3 1 2h4c0-.7.4-1.4 1-2a6 6 0 0 0-3-11z'],
+ menu:['M4 7h16M4 12h16M4 17h16']
 };
 function icon(name,cl){const svg=sv('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'nr-icon '+(cl||'')});for(const d of icons[name]||icons.info)svg.append(sv('path',{d}));return svg}
 function glyph(name,tone){return el('span','nr-glyph '+(tone||''),icon(name))}
@@ -138,14 +144,25 @@ function linkDiag(h,l){
  return el('div','nr-history-quality',[el('div','nr-line',[el('div','nr-titleline',[el('strong','nr-diag-title',[icon('network'),'Диагностика LAN']),hint('diag',(last?'Последний фоновый замер: '+clock.format(last.epoch*1000)+'. ':'Нет свежего фонового замера. ')+'Ответ шлюза и состояние WDS — разные показатели. Интернет не проверяется.')]),chip(v,label)]),el('dl','nr-stats',[cell('Шлюз LAN',addrMask(local)),cell('Задержка',unit(last&&last.ping==='ok'?last.latency:null,'мс')),cell('Без ответа · 1 ч',attempts.length?lost+' / '+attempts.length+' · '+unit(lost*100/attempts.length,'%'):'—'),cell('Обрывов WDS · 1 ч',drops(h)??'—'),cell('Шум uplink',unit(last&&last.noise,'дБм')),cell('SNR uplink',unit(last&&last.snr,'дБ'))])]);
 }
 function journal(){
- const body=el('details','nr-card nr-journal');body.append(el('summary','',[heading('Журнал наблюдений','Последний час · временно в RAM','clock')]));
+ const body=el('details','nr-card nr-journal');body.append(el('summary','',el('div','',[el('p','nr-k','Последний час'),el('h3','','Журнал событий')])));
  const content=el('div','nr-journal-content');body.append(content);
  function update(h,s){
-  const events=h&&h.state==='ok'?h.events.filter(e=>e&&Number.isSafeInteger(e.epoch)&&Number.isSafeInteger(e.previousEpoch)&&e.previousEpoch<=e.epoch&&e.epoch>=h.now-3600&&e.epoch<=h.now).sort((a,b)=>b.epoch-a.epoch):[];
+  const good=h&&h.state==='ok';
+  const events=good?h.events.filter(e=>e&&Number.isSafeInteger(e.epoch)&&Number.isSafeInteger(e.previousEpoch)&&e.previousEpoch<=e.epoch&&e.epoch>=h.now-3600&&e.epoch<=h.now):[];
   const names=new Map();if(s)for(const a of s.aps)for(const c of a.clients||[])if(c.name)names.set(c.mac,c.name);
-  const title={'wds-up':'WDS снова наблюдается','wds-down':'WDS отключён','wds-peer':'Смена WDS-узла / канала',join:'Клиент появился',leave:'Клиент перестал наблюдаться',band:'Смена диапазона'};
-  const rows=events.filter(e=>Object.hasOwn(title,e.type)).map(e=>el('li','nr-event',[el('div','',[el('strong','',title[e.type]),e.mac?el('span','nr-meta',(privacyMode==='screenshot'?named('client',names.get(e.mac),e.mac):(names.get(e.mac)?mask(names.get(e.mac))+' · ':'')+addrMask(e.mac,'mac'))):null,e.type==='band'?el('span','nr-min',band(e.from)+' → '+band(e.to)):null]),el('span','nr-min',clock.format(e.previousEpoch*1000)+' – '+clock.format(e.epoch*1000))]));
-  content.replaceChildren(...[el('p','nr-note','События наблюдаются между двумя замерами; указан интервал, а не точное время. Неполные снимки не подтверждают уход клиента.'),h&&(h.truncated||h.complete===false)?el('p','nr-state','История может быть неполной; отображаются только подтверждённые наблюдения.'):null,...(rows.length?[el('ul','nr-event-list',rows)]:[el('p','nr-note',h&&h.state==='ok'?'Подтверждённых событий нет.':historyNotice(h))])].filter(Boolean));
+  const title={'wds-up':'Связь с роутером восстановлена','wds-down':'Связь с роутером пропала','wds-peer':'Сменился узел или канал',join:'Новое подключение',leave:'Отключение',band:'Смена диапазона'};
+  const who=e=>privacyMode==='screenshot'?named('client',names.get(e.mac),e.mac):(names.get(e.mac)?mask(names.get(e.mac)):addrMask(e.mac,'mac'));
+  const list=events.filter(e=>Object.hasOwn(title,e.type)).map(e=>({epoch:e.epoch,previous:e.previousEpoch,type:e.type,title:title[e.type]+(e.mac?': '+who(e):''),
+   sub:e.type==='band'?band(e.from)+' → '+band(e.to):e.type==='join'&&ok(e.to)?'Диапазон '+band(e.to):e.type==='leave'&&ok(e.from)?'Диапазон '+band(e.from):''}));
+  // A dip is derived from confirmed samples of the current peer only, never interpolated.
+  const last=freshHistory(h);
+  if(last&&last.id){const own=h.samples.filter(p=>p.id===last.id&&ok(p.signal));
+   if(own.length>=10){const sorted=own.map(p=>p.signal).sort((a,b)=>a-b),median=sorted[sorted.length>>1],low=own.reduce((a,b)=>b.signal<a.signal?b:a);
+    if(low.signal<=median-4)list.push({epoch:low.epoch,type:'dip',title:'Сигнал опускался до '+unit(low.signal,'дБм').replace('-','−'),sub:'Обычный уровень за период: '+unit(median,'дБм').replace('-','−')})}}
+  list.sort((a,b)=>b.epoch-a.epoch);
+  const rows=list.map(e=>{const when=el('time','',hhmm.format(e.epoch*1000));if(e.previous)when.title='Между '+clock.format(e.previous*1000)+' и '+clock.format(e.epoch*1000);
+   return el('li','nr-event '+e.type,[when,el('i','nr-event-dot'),el('div','',[el('strong','',e.title),e.sub?el('span','nr-min',e.sub):null])])});
+  content.replaceChildren(...[h&&(h.truncated||h.complete===false)?el('p','nr-state','История может быть неполной.'):null,...(rows.length?[el('ul','nr-event-list',rows)]:[el('p','nr-note',good?'Подтверждённых событий нет.':historyNotice(h))]),hint('journal','События замечены между двумя замерами (раз в 30 с), поэтому время приблизительное. Неполный снимок не считается уходом устройства.')].filter(Boolean));
  }
  return {body,update};
 }
@@ -158,7 +175,7 @@ function infoRows(links,open){if(!links.length)return [el('div','nr-empty',[glyp
  const connector=el('div','nr-linkdots');connector.title=up?'Индикатор установленного соединения, не измерение трафика':'Нет подтверждённого соединения';
  return el('div','nr-item nr-linkitem',[
  el('div','nr-line nr-link-label',[up?null:chip(l.status==='down'?'Отключён':'Нет данных','warn'),el('div','nr-tags',[el('span','nr-tag',kind),el('span','nr-tag',band(l.mhz)),detailButton('link|'+l.ifname+'|'+(l.bssid||''),open)])]),
- el('div','nr-topology',[endpoint('source',up?(l.ssid?named('ssid',l.ssid):'Имя сети скрыто'):'Нет подключения',addrMask(l.bssid,'mac')),
+ el('div','nr-topology',[endpoint('source',uplinkNetwork(l),addrMask(l.bssid,'mac')),
  el('div','nr-linkway '+(up?'connected':''),[el('div','nr-signal nr-quality '+signalColor(l.signal),[icon('signal'),el('strong','',unit(l.signal,'дБм'))]),connector,el('small','',ok(l.signal)?quality+' сигнал':quality)]),
  endpoint('target','Nightfall Relay',l.ifname)]),
  el('dl','nr-stats nr-linkstats',[cell('PHY приём',el('span','nr-stat-value',[icon('arrow','rx'),unit(l.rxPhy,'Мбит/с')])),cell('PHY передача',el('span','nr-stat-value',[icon('arrow','tx'),unit(l.txPhy,'Мбит/с')])),cell('Канал / ширина',unit(l.channel,'')+' / '+unit(l.width,'МГц')),cell('Подключение',dur(l.seconds))])]);
@@ -206,13 +223,18 @@ function miniTrend(h,l,key){
  }
  svg.append(sv('path',{d:path,fill:'none',stroke:'currentColor','stroke-width':'1.4','stroke-linejoin':'round','stroke-linecap':'round'}));return svg
 }
+// The station reports the network name, not the upstream device's identity or model.
+function uplinkNetwork(l){
+ if(!identity(l))return l?.status==='down'?'Нет подключения':'Нет данных о сети';
+ return l.ssid?'SSID: '+named('ssid',l.ssid):'SSID скрыт';
+}
 function networkMap(s,l,r,open,selectBand){
  const known=!!identity(l),rx=known?r.rx:null,tx=known?r.tx:null;
  const endpoint=(kind,title,sub)=>el('div','nr-map-node '+kind,[hardware(kind),el('strong','',title),el('span','nr-min',sub)]);
- const source=known?(l.ssid?named('ssid',l.ssid):'Скрытая сеть'):'Основной узел';
  const kind=l?.four===true?'WDS · 4 адреса':l?.four===false?'Wi-Fi uplink':'WDS не подтверждён';
- const flow=el('div','nr-linkway nr-map-flow '+(known?'connected':'')+(ok(rx)&&rx>0?' flow-rx':'')+(ok(tx)&&tx>0?' flow-tx':''),
-  [el('strong','',kind),el('span','nr-min',l?band(l.mhz):'Нет данных'),el('div','nr-linkdots',[el('span','nr-flow-arrow rx'),el('span','nr-flow-arrow tx')]),el('small','',known?'Канал '+unit(l.channel,''):l?.status==='down'?'Отключён':'Нет подтверждения')]);
+ const flow=el(l?'button':'div','nr-linkway nr-map-flow '+(known?'connected':'')+(ok(rx)&&rx>0?' flow-rx':'')+(ok(tx)&&tx>0?' flow-tx':''),
+  [el('strong','',(l?.four===true?'WDS':l?.four===false?'Wi-Fi':'Связь')+(l&&ok(l.mhz)?' • '+band(l.mhz):'')),el('span','nr-linkdots',[el('span','nr-flow-arrow rx'),el('span','nr-flow-arrow tx')]),el('small','',known?'Канал '+unit(l.channel,''):l?.status==='down'?'Отключён':'Нет подтверждения'),l?el('span','nr-map-more','Подробнее ›'):null]);
+ if(l){flow.type='button';flow.dataset.detail='link|'+l.ifname+'|'+(l.bssid||'');flow.setAttribute('aria-label','Подробнее о магистрали');flow.onclick=()=>open(flow.dataset.detail,flow)}
  const lines=flow.querySelector('.nr-linkdots');lines.title='RX/TX — изменение счётчиков uplink за интервал, а не PHY или скорость интернета.';
  const metric=(label,v,tone)=>el('span','nr-flow-metric '+tone,[icon('arrow',tone),label+' ',el('strong','',unit(v,'Мбит/с'))]);
  const branches=el('div','nr-map-bands',[el('span','nr-k','Клиенты Wi-Fi')]);
@@ -225,10 +247,8 @@ function networkMap(s,l,r,open,selectBand){
   b.type='button';b.dataset.mapBand=k;b.setAttribute('aria-label','Показать клиентов: '+bandLabels[k]);b.title=partial?'Неполные данные о подключениях':'Количество подключений к этому ретранслятору';b.onclick=()=>selectBand(k);branches.append(b)
  }
  if(!keys.length)branches.append(el('span','nr-min',s.wirelessOk?'Точки доступа не обнаружены':'Нет данных о точках доступа'));
- const topology=el('div','nr-map',[endpoint('router',source,'Основной узел'),flow,endpoint('relay',s.system.model||'OpenWrt','Этот ретранслятор'),el('span','nr-map-fork'),branches]);
- const detail=l?detailButton('link|'+l.ifname+'|'+(l.bssid||''),open):null;if(detail){detail.replaceChildren(icon('info'),el('span','nr-tool-label','Подробнее'));detail.setAttribute('aria-label','Подробнее');detail.title='Подробнее о магистрали'}
- const buttons=el('div','nr-map-controls',[detail]);
- return el('div','nr-map-area',[topology,el('div','nr-map-caption',[el('span','nr-min nr-traffic-label','Трафик uplink'),metric('Приём',rx,'rx'),metric('Передача',tx,'tx'),buttons])]);
+ const topology=el('div','nr-map',[endpoint('router','Основной роутер',uplinkNetwork(l)),flow,endpoint('relay',(s.system.model||'OpenWrt').replace(/^Cudy\s+/,''),'Ретранслятор'),el('span','nr-map-fork'),branches]);
+ return el('div','nr-map-area',[topology,el('div','nr-map-caption',[el('span','nr-min nr-traffic-label','Трафик ретранслятора'),metric('Приём',rx,'rx'),metric('Передача',tx,'tx')])]);
 }
 
 function signalColor(n){return !ok(n)?'':n>=-67?'good':n>=-78?'fair':'weak'}
@@ -312,22 +332,32 @@ function networkInfo(n,b){
  return [el('div','nr-line',[el('div','nr-titleline',[el('strong','nr-h',n.device),hint('lan-route','IPv4-маршрут по умолчанию: '+(b.ipv4Default===true?'есть':b.ipv4Default===false?'нет':'неизвестно')+'. Интернет не проверялся.')]),chip(n.state==='up'?'Активен':n.state==='down'?'Неактивен':'Состояние не определено',n.state==='up'?'ok':'warn')]),
  el('p','nr-min',n.bridge?'Мост LAN'+(ok(n.ports)?' · портов: '+n.ports:''):'Интерфейс LAN'),el('dl','nr-stats nr-network-stats',[cell('IPv4',addr(n.ipv4)),cell('IPv6',addr(n.ipv6)),cell('Шлюз LAN (IPv4)',addrMask(n.gateway4)),cell('MAC интерфейса',addrMask(n.mac,'mac')),cell('DHCPv4',d),...(n.dhcp==='configured'?[cell('Локальные IPv4-аренды',unit(n.leases4,''))]:[]),...(n.dhcp6?[cell('DHCPv6',mode(n.dhcp6))]:[]),...(n.ra?[cell('RA',mode(n.ra))]:[])]),...(n.dhcp==='disabled'?[el('p','nr-note','DHCP на LAN выключен. Аренды выдаёт другое устройство; смотрите их на основном роутере.')]:[])];
 }
-function chart(suffix='main',client=false){
- const sel=choose(client?'Показатель графика клиента':'Показатель графика',[['signal','Сигнал'],['phy','PHY RX / TX'],...(!client?[['latency','Задержка LAN'],['snr','SNR'],['traffic','Трафик RX / TX'],['rx','Приём'],['tx','Передача']]:[])]);
- const range=choose(client?'Период графика клиента':'Период графика',[['5','5 мин'],['15','15 мин'],['60','60 мин']]);
+function chart(suffix='main',client=false,link=false){
+ const sel=choose(client?'Показатель графика клиента':'Показатель графика',[['signal','Сигнал'],['phy','PHY RX / TX'],...(link?[['latency','Задержка LAN']]:[]),...(!client?[['latency','Задержка LAN'],['snr','SNR'],['traffic','Трафик RX / TX'],['rx','Приём'],['tx','Передача']]:[])]);
+ const range=choose(client?'Период графика клиента':'Период графика',[['5','5 мин'],['15','15 мин'],['60','1 час']]);
+ range.value='60';let userRange=false;
+ function segmented(select,cl,entries){const box=el('div',cl,entries.map(([v,t])=>{const b=el('button','',t);b.type='button';b.dataset.value=v;b.onclick=()=>{if(b.disabled)return;select.value=v;if(select===range)userRange=true;select.onchange()};return b}));box.setAttribute('role','group');box.setAttribute('aria-label',select.getAttribute('aria-label'));return box}
+ const ranges=segmented(range,'nr-segments',[['5','5 мин'],['15','15 мин'],['60','1 час']]);
+ const tabs=segmented(sel,'nr-tabs',[['signal','Сигнал'],...(!client||link?[['latency','Пинг']]:[]),['phy','PHY'],...(!client?[['snr','SNR'],['traffic','Трафик']]:[])]);
+ const sync=()=>{for(const [box,select] of [[ranges,range],[tabs,sel]])for(const b of box.children){b.setAttribute('aria-pressed',String(b.dataset.value===select.value));b.disabled=select===range&&range.disabled}};
+ const marker=el('div','nr-marker',[el('i','nr-marker-line'),el('i','nr-marker-dot'),el('span','nr-marker-label',[el('span',''),el('strong','')])]);marker.hidden=true;marker.setAttribute('aria-hidden','true');
  const axes=el('div','nr-axis'),legend=el('div','nr-chart-legend'),tip=el('div','nr-tip','Ожидание первого замера'),live=[],labels=el('div','nr-charttime'),source=el('span','','');
  const svg=sv('svg',{class:'nr-plot',viewBox:'0 0 300 100',preserveAspectRatio:'none',tabindex:'0',role:'img','aria-label':'История линии связи; стрелки влево и вправо выбирают замер'});
  const defs=sv('defs',{});for(const [id,color] of [['nr-chart-area-'+suffix,'var(--acc)'],['nr-chart-tx-area-'+suffix,'var(--violet)']]){
   const g=sv('linearGradient',{id,x1:'0%',x2:'0%',y1:'0%',y2:'100%'});for(const [off,op] of [['0%','.25'],['100%','0']])g.append(sv('stop',{offset:off,'stop-color':color,'stop-opacity':op}));defs.append(g);}
  svg.append(defs);
- for(let i=0;i<5;i++)svg.append(sv('line',{class:'grid',x1:0,x2:300,y1:i*25,y2:i*25}));
- for(let i=0;i<=5;i++)svg.append(sv('line',{class:'grid',x1:i*60,x2:i*60,y1:0,y2:100}));
+ for(let i=0;i<3;i++)svg.append(sv('line',{class:'grid',x1:0,x2:300,y1:i*50,y2:i*50}));
  const layer=sv('g',{});svg.append(layer);
  const summary=el('div','nr-chart-summary'),filled=el('span','nr-min nr-history-fill');
- const body=el('div','',[el('div','nr-bar',[legend,el('div','nr-chart-controls',[range,sel])]),el('div','nr-chartframe',[axes,svg]),labels,el('p','nr-min nr-gap-key',[el('i',''),'Перерыв / нет замера',el('i','nr-mean-key'),'Пунктир: среднее сигнала']),summary,el('div','nr-chartfoot',[tip,source,filled])]);
+ const title=el('div','nr-chart-title',[el('p','nr-k',client&&!link?'Подключение':'Магистраль'),el('h3','','История связи')]);
+ const body=el('div','nr-chart',[el('div','nr-chart-head',[title,ranges]),tabs,el('div','nr-chartframe',[axes,el('div','nr-plotbox',[svg,marker])]),labels,
+  el('div','nr-chart-keys',[legend,el('span','nr-key mean',[el('i',''),'Среднее']),el('span','nr-key gap',[el('i',''),'Нет замера'])]),el('div','nr-chart-foot',[summary,tip,el('p','nr-min',[source,' ',filled])])]);
  let selected=null,now=0,history=[],saved=null,span=300000,largeChoice='5';const hiddenCurves=new Set();
  function draw(){
   const mode=sel.value,keys=mode==='signal'?['signal']:mode==='phy'?['rxPhy','txPhy']:mode==='traffic'?['rx','tx']:[mode], sig=mode==='signal', snrMode=mode==='snr',latency=mode==='latency',label=sig?'дБм':snrMode?'дБ':latency?'мс':'Мбит/с', traffic=['traffic','rx','tx'].includes(mode);
+  if(!userRange&&!range.disabled&&range.value==='60'&&!(saved&&saved.state==='ok'&&saved.samples.length))range.value='5';
+  else if(!userRange&&!range.disabled&&saved&&saved.state==='ok'&&saved.samples.length)range.value='60';
+  sync();
   const minutes=traffic?5:Number(range.value);span=minutes*60000;
   const background=!traffic&&saved&&saved.state==='ok'&&saved.samples.length>0;
   const latestLive=live[live.length-1],peer=latestLive&&latestLive.id;
@@ -341,7 +371,7 @@ function chart(suffix='main',client=false){
   history=backgroundOnly?(background?saved.samples.map(p=>({...p,wall:p.epoch*1000})).filter(p=>p.wall>=now-span):[]):live.filter(p=>p.wall>=now-span);
   if(latency)history=history.map(p=>p.ping==='ok'&&p.gateway&&ok(p.latency)?{...p,id:(p.id||'gateway')+'|'+p.gateway}:{...p,id:null,latency:null});
   const gapLimit=backgroundOnly?75000:15000;
-  labels.replaceChildren(...Array.from({length:6},(_,i)=>el('span','',i===5?'Сейчас':'−'+(minutes-minutes*i/5)+(i===0?' мин':''))));
+  labels.replaceChildren(...Array.from({length:5},(_,i)=>el('span','',now?hhmm.format(now-span+span*i/4):'—')));
   source.textContent=backgroundOnly?'Фоновые замеры · 30 с · RAM · '+minutes+' мин':traffic?'Только трафик открытой страницы · 5 мин':'Живые замеры открытой страницы · 5 мин';
   if(!traffic&&!persisted&&minutes===5)source.textContent+=' · '+historyNotice(saved);if(backgroundOnly&&background&&!freshHistory(saved))source.textContent+=' · последний фоновой замер устарел';
   if(selected!==null&&!history.some(p=>p.wall===selected))selected=null;
@@ -363,7 +393,7 @@ function chart(suffix='main',client=false){
   const stats=keys.map(k=>{const a=history.filter(p=>p.id&&ok(p[k])).map(p=>p[k]);return el('span','nr-min',[el('strong','',k==='signal'?'RSSI':k==='snr'?'SNR':k==='latency'?'LAN':k.startsWith('tx')?'TX':'RX'),' · Мин '+unit(a.length?Math.min(...a):null,label)+' · Сред '+unit(a.length?a.reduce((s,v)=>s+v,0)/a.length:null,label)+' · Макс '+unit(a.length?Math.max(...a):null,label)])});
   summary.replaceChildren(...stats);filled.textContent=background?'История '+saved.samples.length+' / 121 срезов'+(backgroundOnly&&!client&&saved.events?.some(e=>['wds-down','wds-up','wds-peer'].includes(e.type))?' · метки разрыва/восстановления/смены':''):'';
   if(backgroundOnly&&!client&&saved&&Array.isArray(saved.events))for(const e of saved.events){if(!Number.isSafeInteger(e.epoch)||e.epoch*1000<now-span||e.epoch*1000>now||!['wds-down','wds-up','wds-peer'].includes(e.type))continue;const pos=x({wall:e.epoch*1000}),ln=sv('line',{x1:pos,x2:pos,y1:0,y2:100,class:'nr-event-marker '+e.type});const label=sv('title',{});label.textContent=(e.type==='wds-down'?'Обнаружен разрыв WDS':e.type==='wds-up'?'WDS восстановлено':'Смена узла/канала')+' · '+clock.format(e.epoch*1000)+' (наблюдение)';ln.append(label);layer.append(ln)}
-  axes.replaceChildren(...Array.from({length:5},(_,i)=>el('span','',unit(max-(max-min)*i/4,''))));
+  axes.replaceChildren(...Array.from({length:3},(_,i)=>el('span','',unit(Math.round((max-(max-min)*i/2)*10)/10,'').replace('-','−'))));
   const candidate=selected==null?history[history.length-1]:history.find(p=>p.wall===selected);
   const active=candidate&&candidate.id?candidate:null;
   function color(k){return k.startsWith('tx')?'tx':'rx'}
@@ -381,14 +411,21 @@ function chart(suffix='main',client=false){
   const reasonText={clock:'Скачок часов',disconnect:'Разрыв соединения','no-wds':'WDS не подтверждён',interval:'Пауза между замерами',restart:'Перезапуск сборщика',invalid:'Некорректный замер'};
   const gapNote=candidate?(candidate.state==='down'?'Соединение отсутствовало':reasonText[candidate.reason]||'Нет подтверждённой величины'):null;
   tip.textContent=has?clock.format(active.wall)+(sig?' · Сигнал':mode==='phy'?' · PHY радиолинии':latency?' · Шлюз LAN':snrMode?' · SNR':' · Скорость данных')+(active.gap?' · новый сегмент':''):(candidate?clock.format(candidate.wall)+' · '+gapNote:backgroundOnly?historyNotice(saved):'Замера нет')+'. Пропуски не заполняются.';
-  if(has&&selected!=null){layer.append(sv('line',{class:'pin',x1:x(active),x2:x(active),y1:0,y2:100}));for(const k of keys)if(!hiddenCurves.has(k)&&ok(active[k]))layer.append(sv('circle',{cx:x(active),cy:y(active,k),r:3,class:color(k)}));}
+  // Callout: the selected sample, otherwise the worst signal / ping of the period, otherwise the latest one.
+  const main=keys.find(k=>!hiddenCurves.has(k));let point=selected!=null?active:null;
+  if(selected==null&&main){const own=history.filter(p=>p.id&&ok(p[main]));if(own.length)point=sig?own.reduce((a,b)=>b[main]<a[main]?b:a):latency?own.reduce((a,b)=>b[main]>a[main]?b:a):own[own.length-1]}
+  marker.hidden=!(point&&main&&ok(point[main]));
+  if(!marker.hidden){const px=Math.max(0,Math.min(100,x(point)/3)),py=y(point,main),label_=marker.lastChild;
+   marker.style.setProperty('--x',px+'%');marker.style.setProperty('--y',py+'%');marker.dataset.side=px>82?'right':px<18?'left':'mid';
+   label_.firstChild.textContent=hhmm.format(point.wall);label_.lastChild.textContent=unit(point[main],label).replace('-','−')}
+  tip.classList.toggle('sr',!!has&&selected==null);
  }
  function at(e){if(!history.length)return;const rect=svg.getBoundingClientRect();const target=now-span+(e.clientX-rect.left)/rect.width*span;selected=history.reduce((a,b)=>Math.abs(a.wall-target)<=Math.abs(b.wall-target)?a:b).wall;draw()}
  svg.addEventListener('pointermove',at);svg.addEventListener('pointerdown',at);svg.addEventListener('pointerleave',()=>{selected=null;draw()});
  svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(e.key)||!history.length)return;e.preventDefault();
  let i=selected==null?history.length-1:history.findIndex(p=>p.wall===selected);if(e.key==='Home')i=0;else if(e.key==='End')i=history.length-1;else if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;
  selected=e.key==='Escape'?null:history[Math.max(0,Math.min(history.length-1,i))].wall;draw()});
- sel.onchange=()=>{const traffic=['traffic','rx','tx'].includes(sel.value);if(traffic&&!range.disabled){largeChoice=range.value;range.value='5'}else if(!traffic&&range.disabled)range.value=largeChoice;range.disabled=traffic;selected=null;hiddenCurves.clear();draw()};
+ sel.onchange=()=>{const traffic=['traffic','rx','tx'].includes(sel.value);if(traffic&&!range.disabled){largeChoice=range.value;range.disabled=true;range.value='5'}else if(!traffic&&range.disabled)range.value=largeChoice;range.disabled=traffic;selected=null;hiddenCurves.clear();draw()};
  range.onchange=()=>{selected=null;draw()};draw();
  return {body,add(p){if(live.length&&p.wall<=live[live.length-1].wall)live.length=0;live.push(p);while(live.length>cap||p.wall-live[0].wall>300000)live.shift();draw()},history(h){saved=h;draw()}};
 }
@@ -399,7 +436,7 @@ function details(root,renamed){
  const input=el('input','nr-control');input.maxLength=40;input.placeholder='Например, Телевизор';input.setAttribute('aria-label','Своё имя устройства');
  const form=el('form','nr-line nr-rename',[input,el('button','nr-control','Сохранить имя')]);
  form.onsubmit=e=>{e.preventDefault();if(!selected||!selected.startsWith('client|'))return;const mac=selected.split('|')[2],names=load('names',{}),v=input.value.trim();if(v)names[mac]=v;else delete names[mac];store('names',names);renamed()};
- dialog.setAttribute('aria-labelledby',title.id);frame.append(el('div','nr-dialog-head',[el('div','',[el('p','nr-k accent','Nightfall / Подробнее'),title]),close]),form,content,chartBox);dialog.append(frame);root.append(dialog);
+ const subtitle=el('p','nr-dialog-sub','');dialog.setAttribute('aria-labelledby',title.id);frame.append(el('div','nr-dialog-head',[el('p','nr-k nr-kicker','Nightfall · Подробнее'),close]),el('div','nr-dialog-title',[title,subtitle]),form,content,chartBox);dialog.append(frame);root.append(dialog);
  let selected=null, latest=null, latestWall=null, latestRates=null, dgraph=null, focusKey=null, saved=null, uplinkHistory=null, historyAt=-Infinity, token=0;
  function find(s,key){if(!s||!key)return null;
   const [type,ifname,mac]=key.split('|');if(type==='link'){const l=s.links.find(l=>l.ifname===ifname&&(l.bssid||'')===mac);return l?{type,l}:null;}
@@ -411,33 +448,39 @@ function details(root,renamed){
   Promise.resolve().then(()=>readClientHistory(ifname,mac)).then(historyData,()=>historyData(null)).then(h=>{if(t!==token||!dialog.open||document.hidden||!root.isConnected)return;saved=h;dgraph?.history(h);update(latest,latestWall,false,false)});
  }
  function update(s,wall,gap,record,linkRates){latest=s;latestWall=wall;if(record)latestRates=linkRates||null;if(!selected||!dialog.open)return;const m=find(s,selected);
-  if(!m){title.textContent='Подключение не подтверждено';content.replaceChildren(el('p','nr-state','Объект больше не представлен в свежем снимке.'));if(dgraph&&record)dgraph.add({wall,id:null,gap:true});return;}
+  if(!m){title.textContent='Подключение не подтверждено';subtitle.textContent='';content.replaceChildren(el('p','nr-state','Объект больше не представлен в свежем снимке.'));if(dgraph&&record)dgraph.add({wall,id:null,gap:true});return;}
   const data=m.type==='client'?m.c:m.l, a=m.type==='client'?m.a:null;
   const currentRates=!a&&s&&identity(data)&&identity(data)===identity(primary(s.links))&&latestRates?latestRates:{rx:null,tx:null};
   const rawHistory=freshHistory(saved), p=a?(rawHistory&&rawHistory.id===a.ifname+'|'+data.mac+'|'+a.mhz?rawHistory:null):matchedHistory(saved,data);
-  title.textContent=m.type==='client'?(privacyMode==='screenshot'?named('client',data.name,data.mac):(data.name?mask(data.name):addrMask(data.mac,'mac'))):(data.four===true?'Магистраль WDS':'Магистраль Wi-Fi');form.hidden=m.type!=='client'||privacyMode==='screenshot';
+  title.textContent=m.type==='client'?(privacyMode==='screenshot'?named('client',data.name,data.mac):(data.name?mask(data.name):addrMask(data.mac,'mac'))):(data.four===true?'Магистраль WDS':'Магистраль Wi-Fi');subtitle.textContent=a?'Локальное подключение к ретранслятору':'Связь между роутером и ретранслятором';dialog.classList.toggle('nr-link-dialog',!a);form.hidden=m.type!=='client'||privacyMode==='screenshot';
   content.classList.toggle('nr-modal-link',!a);
-  content.replaceChildren(...(!a?[el('div','nr-modal-map',[hardware('router'),el('div','',[el('strong','',data.ssid?named('ssid',data.ssid):'Основной узел'),el('div','nr-modal-wire'),el('span','nr-min',band(data.mhz))]),hardware('relay')])]:[]),el('div','nr-dialog-status',[glyph(m.type==='client'?'device':'router', 'blue'),el('div','',[chip(m.type==='client'?'Локальная станция':data.status==='up'?'Подключён':'Нет соединения',m.type==='client'||data.status==='up'?'ok':'warn'),el('p','nr-min',band(a?a.mhz:data.mhz))])]),
+  content.replaceChildren(...(!a?[el('div','nr-modal-map',[hardware('router'),el('div','',[el('strong','','Основной роутер'),el('span','nr-min',uplinkNetwork(data)),el('div','nr-modal-wire'),el('span','nr-min',band(data.mhz))]),hardware('relay')])]:[]),el('div','nr-dialog-status',[glyph(m.type==='client'?'device':'router', 'blue'),el('div','',[chip(m.type==='client'?'Локальная станция':data.status==='up'?'Подключён':'Нет соединения',m.type==='client'||data.status==='up'?'ok':'warn'),el('p','nr-min',band(a?a.mhz:data.mhz))])]),
    el('dl','nr-stats nr-modal-stats',[...(a?[cell('MAC устройства',addrMask(data.mac,'mac')),cell('IPv4 по локальной аренде',addrMask(data.ip)),cell('SSID',named('ssid',a.ssid)),cell('Интерфейс',a.ifname),cell('Канал',unit(a.channel,'')),cell('Ширина',unit(a.width,'МГц'))]:[cell('BSSID',addrMask(data.bssid,'mac')),cell('Интерфейс',data.ifname),cell('Канал',unit(data.channel,'')),cell('Ширина',unit(data.width,'МГц')),cell('Режим',data.four===true?'WDS · 4 адреса':data.four===false?'Клиент Wi-Fi':'Не подтверждён')]),cell('Сигнал',signalBars(data.signal)),cell('PHY приём',unit(data.rxPhy,'Мбит/с')),cell('PHY передача',unit(data.txPhy,'Мбит/с')),cell('Время подключения',dur(data.seconds)),cell('Шум · фоновый замер',unit(p&&p.noise,'дБм')),cell('SNR · фоновый замер',unit(p&&p.snr,'дБ')),...(!a?[cell('Пинг шлюза',unit(p&&p.ping==='ok'?p.latency:null,'мс')),cell('Ответ шлюза',p?.ping==='ok'?'Есть ответ':p?.ping==='loss'?'Нет ответа':'Нет замера'),cell('Трафик uplink RX',unit(currentRates.rx,'Мбит/с')),cell('Трафик uplink TX',unit(currentRates.tx,'Мбит/с'))]:[])]),
    el('p','nr-note',a?'IP показывается только при однозначной локальной аренде. PHY и сигнал измерены на RE.':'Показатели локального интерфейса. PHY не является скоростью Интернета.'));
   if(!a){
-   const all=content.querySelector('.nr-modal-stats'),important=el('dl','nr-stats nr-modal-stats nr-link-quality');
-   for(const name of ['Сигнал','Пинг шлюза','Ответ шлюза','SNR · фоновый замер','Трафик uplink RX','Трафик uplink TX']){
-    const c=Array.from(all.children).find(n=>n.firstChild.textContent===name);if(c)important.append(c)
-   }
-   const extra=fold('modal-radio','nr-modal-extra',[el('span','','Радиолиния · PHY, канал, адреса')],[all]);
-   const note=content.lastChild;content.insertBefore(important,note);content.insertBefore(extra,note);
+   // Keep the radio details foldable; lead with the figures a person acts on.
+   const extraOpen=opened.has('modal-radio'),all=content.querySelector('.nr-modal-stats');
+   const up=data.status==='up',busy=up&&freshHistory(saved)&&saved.radios.find(r=>r&&r.mhz===data.mhz&&ok(r.busy));
+   const att=pingAttempts(saved||{samples:[]},p).filter(x=>x.epoch>=saved.now-300),loss=att.length?100*att.filter(x=>x.ping==='loss').length/att.length:null;
+   const row=(k,v)=>el('div','nr-row-line'+(v==='Нет данных'?' none':''),[el('dt','',k),el('dd','',v)]);
+   const or=v=>v==='—'?'Нет данных':v.replace('-','−');
+   const speed=(k,v,tone)=>el('div','nr-speed '+tone,[el('p','',[icon('arrow',tone),k]),el('p','',[el('strong','',ok(v)?fmt.format(v):'—'),el('span','',' Мбит/с')])]);
+   content.replaceChildren(el('span','nr-chip '+(up?'ok':'warn'),up?'Связь есть':'Нет связи'),
+    el('div','nr-modal-map'+(up?' connected':''),[el('div','',[hardware('router'),el('strong','','Основной роутер'),el('span','nr-min nr-uplink-network',uplinkNetwork(data))]),el('div','',[el('span','nr-wire-label',(data.four===true?'WDS':'Wi-Fi')+' · '+band(data.mhz)),el('div','nr-modal-wire')]),el('div','',[hardware('relay'),el('strong','','Ретранслятор')])]),
+    el('section','nr-card',[el('p','nr-k','Качество связи'),el('dl','nr-rows',[row('Сигнал на ретрансляторе',or(unit(data.signal,'дБм'))),row('Ответ шлюза',p?.ping==='loss'?'Нет ответа':or(unit(p&&p.ping==='ok'?p.latency:null,'мс'))),row('Потери за 5 минут',or(unit(loss,'%'))),row('Занятость эфира',or(unit(busy?busy.busy:null,'%')))]),busy?null:el('p','nr-note',[icon('info'),' Занятость канала сейчас не получена.'])]),
+    el('section','nr-card',[el('p','nr-k','Трафик через ретранслятор'),el('div','nr-speeds',[speed('Приём',currentRates.rx,'rx'),speed('Передача',currentRates.tx,'tx')]),el('p','nr-min','За интервал между двумя замерами.')]));
+   const extra=fold('modal-radio','nr-modal-extra',[el('span','','Радиолиния · PHY, канал, адреса')],[all]);extra.open=extraOpen;content.append(extra);
   }
   if(dgraph&&record){const confirmed=m.type==='client'||data.status==='up';dgraph.add({wall,id:confirmed?(a?a.ifname+'|'+data.mac+'|'+a.mhz:identity(data)):null,signal:confirmed&&ok(data.signal)?data.signal:null,rxPhy:confirmed&&ok(data.rxPhy)?data.rxPhy:null,txPhy:confirmed&&ok(data.txPhy)?data.txPhy:null,gap})}
  }
- function open(key,button){token++;historyAt=-Infinity;saved=null;focusKey=key;selected=key;dgraph=chart('dialog',true);chartBox.replaceChildren(el('p','nr-k','История · 5 / 15 / 60 мин'),dgraph.body);const parts=key.split('|');form.hidden=parts[0]!=='client'||privacyMode==='screenshot';input.value=form.hidden?'':load('names',{})[parts[2]]||'';dialog.showModal();update(latest,latestWall??Date.now(),true,latestWall!=null,latestRates);poll();close.focus()}
+ function open(key,button){token++;historyAt=-Infinity;saved=null;focusKey=key;selected=key;dgraph=chart('dialog',true,key.startsWith('link|'));chartBox.replaceChildren(dgraph.body);const parts=key.split('|');form.hidden=parts[0]!=='client'||privacyMode==='screenshot';input.value=form.hidden?'':load('names',{})[parts[2]]||'';dialog.showModal();update(latest,latestWall??Date.now(),true,latestWall!=null,latestRates);poll();close.focus()}
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}if(e.key!=='Tab')return;const candidates=Array.from(dialog.querySelectorAll('input,button:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(n=>n.getClientRects().length);if(!candidates.length)return;const i=candidates.indexOf(document.activeElement);e.preventDefault();candidates[(i<0?0:(i+(e.shiftKey?-1:1)+candidates.length)%candidates.length)].focus()},true);
  close.onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog){const r=frame.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
  dialog.addEventListener('close',()=>{token++;selected=null;dgraph=null;saved=null;chartBox.replaceChildren();const b=Array.from(root.querySelectorAll('button[data-detail]')).find(x=>x.dataset.detail===focusKey);const active=document.activeElement;if(active===document.body||!active||dialog.contains(active)||!root.contains(active)){if(b)b.focus();else root.querySelector('.nr-refresh')?.focus()}focusKey=null});
  return {open,update,poll,history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;if(dialog.open)dialog.close();selected=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.0-alpha17';
+const updaterVersion='0.1.0-alpha19';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 function signedOffer(s){return s&&s.state==='available'&&safeVersion(s.version)&&typeof s.sha256==='string'&&/^[a-fA-F0-9]{64}$/.test(s.sha256)?{version:s.version,sha256:s.sha256}:null}
@@ -461,6 +504,7 @@ function updater(root){
  const confirmation=el('div','nr-update-confirm'),cancel=el('button','nr-control','Отмена'),confirm=el('button','nr-control nr-update-install','Установить подтверждённую версию');
  cancel.type=confirm.type='button';dialog.setAttribute('aria-labelledby',dt.id);
  frame.append(el('div','nr-dialog-head',[dt,close]),confirmation,el('p','nr-note','Во время обновления интерфейс может временно перестать отвечать. Успех будет показан только после проверки установленной версии.'),el('div','nr-update-actions',[cancel,confirm]));dialog.append(frame);root.append(dialog);
+ const panel=fold('updates','nr-card nr-secondary nr-updates-fold',[heading('Обновления Relay','Подписанные релизы владельца','refresh')],[card]);
  let value=null,resources=null,disposed=false,inFlight=false,pending=null,timer=null,chosen=null,notice='',transportFailed=false,timedOut=false,permissions=null;
  function runnable(){return !disposed&&root.isConnected&&!document.hidden}
  function allowed(kind='check',automatic=false){return !!(!transportFailed&&!timedOut&&value&&value.configured===true&&value.canUpdate===true&&permissions?.[kind]===true&&(!automatic||permissions.install===true)&&!['unconfigured','unavailable','checking','installing'].includes(value.state))}
@@ -482,6 +526,7 @@ function updater(root){
   const note=available&&s&&typeof s.notes==='string'?s.notes.slice(0,2000):'';
   offer.replaceChildren(...(available?[el('div','nr-update-signed',[glyph('info','blue'),el('div','',[el('span','nr-k','Подписанный релиз'),el('strong','',available.version)])]),el('div','nr-update-hash',[el('span','nr-min','SHA-256'),el('code','',available.sha256)]),...(note?[el('p','nr-update-notes',note)]:[])]:[]));
   offer.hidden=!available;
+  if(available||(s&&['installing','error'].includes(s.state)))panel.open=true;
   let why='';
   if(s&&s.state==='unconfigured')why='Для защищённых обновлений нужен ключ владельца релизов. До настройки доступна ручная установка через SSH.';
   else if(s&&s.state==='unavailable')why='Обновление недоступно: '+(s.error?updateError(s.error):'проверьте необходимые инструменты и настройки.');
@@ -559,7 +604,7 @@ function updater(root){
  dialog.addEventListener('close',()=>{chosen=null;if(!disposed&&(document.activeElement===document.body||dialog.contains(document.activeElement)))(install.disabled?refresh:install).focus()});
  check.onclick=()=>operation('check');refresh.onclick=()=>poll(false,true);install.onclick=showConfirmation;reload.onclick=()=>{if(!reload.hidden&&!reload.disabled)location.reload()};
  auto.onchange=()=>{try{localStorage.setItem(updateAutoKey,auto.checked?'1':'0')}catch(_){}schedule()};
- render();return {body:card,resources(s){resources=s;render()},start(){if(runnable())poll(true)},visibility(){clearTimer();if(runnable())poll(true)},dispose(){disposed=true;clearTimer();if(dialog.open)dialog.close()}};
+ render();return {body:card,panel,resources(s){resources=s;render()},start(){if(runnable())poll(true)},visibility(){clearTimer();if(runnable())poll(true)},dispose(){disposed=true;clearTimer();if(dialog.open)dialog.close()}};
 }
 // Decorate the existing Bootstrap brand only; native links and menu handlers stay intact.
 function shellBrand(){
@@ -567,11 +612,13 @@ function shellBrand(){
  if(!brand||!header.querySelector(':scope > #topmenu'))return {restore(){},privacy(){}};
  const oldLabel=brand.getAttribute('aria-label'),hostname=brand.textContent.trim(),nodes=Array.from(brand.childNodes);
  const host=el('span','nr-native-host');host.append(...nodes);
- const logo=el('span','nr-nav-mark',[icon('router'),el('span','','Nightfall Relay')]);
+ const logo=el('span','nr-nav-mark',[icon('router'),el('span','',['Nightfall ',el('em','','Relay')])]);
  logo.setAttribute('aria-hidden','true');brand.classList.add('nr-nav-brand');brand.append(logo,host);
  function privacy(){host.hidden=privacyMode==='screenshot';brand.setAttribute('aria-label','Nightfall Relay'+(hostname&&privacyMode!=='screenshot'?' · '+mask(hostname):''))}
  privacy();
- return {privacy,restore(){logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
+ const burger=el('button','nr-burger',icon('menu'));burger.type='button';burger.setAttribute('aria-label','Меню');burger.setAttribute('aria-expanded','false');
+ burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));header.append(burger);
+ return {privacy,restore(){burger.remove();header.classList.remove('nr-menu-open');logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
 }
 function seeker(change){
  let on=false,last=[],best=null,places=load('places',[]),peer=null,previous=-Infinity,expiry=null,seq=0;if(!Array.isArray(places))places=[];
@@ -634,37 +681,48 @@ function nightControl(change){
   if(m&&!dirty&&document.activeElement!==from&&document.activeElement!==to){from.value=String(+m[1]);to.value=String(+m[2])}}};
 }
 function setup(){
- if(!document.getElementById('nr-css')){const c=document.createElement('link');c.id='nr-css';c.rel='stylesheet';c.href=L.resource('../nightfall-relay/dashboard.css');document.head.append(c);}
+ // LuCI's own ?v= revision does not change on a TAR upgrade of Relay.
+ // The URL and UI marker identify this distribution, independently of ubus' installed version.
+ let css=document.getElementById('nr-css');
+ if(typeof L.resource==='function'&&!(css?.tagName==='STYLE'&&css.dataset.relayUi===updaterVersion)){
+  const url=new URL(L.resource('../nightfall-relay/dashboard.css'),document.baseURI);url.searchParams.set('v',updaterVersion);
+  if(!css||css.tagName!=='LINK'){const link=document.createElement('link');link.id='nr-css';link.rel='stylesheet';if(css)css.replaceWith(link);else document.head.append(link);css=link}
+  if(css.href!==url.href)css.href=url.href;
+ }
+ if(css)css.dataset.relayUi=updaterVersion;
  const root=el('div','nr'), mode=choose('Оформление страницы',[['auto','Как в системе'],['light','Светлая'],['dark','Тёмная']]);
+ root.dataset.relayUi=updaterVersion;
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
  const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
  const retry=el('button','nr-control nr-refresh nr-tool',[icon('refresh'),el('span','nr-tool-label','Обновить')]);retry.type='button';retry.title='Обновить';retry.setAttribute('aria-label','Обновить');
- const mainTitle=el('div','',[el('p','nr-k accent','Nightfall  /  Relay · Статус'),el('h2','','Панель ретранслятора')]);
+ const mainTitle=el('div','',[el('p','nr-k nr-kicker','Nightfall · Обзор'),el('h2','','Панель ретранслятора')]);
+ const linkState=el('p','nr-link-state','Ожидание данных');
+ function setLink(text,good){linkState.textContent=text;linkState.classList.toggle('ok',good)}
  const identityBox=el('div','nr-identity'), metrics=el('div','nr-metrics'),summary=el('div','nr-quick-summary'),map=el('div','nr-map-box');
  const alerts=el('div','nr-alerts'),warn=warnings(alerts);alerts.hidden=true;alerts.setAttribute('role','status');
  privacyMode=load('privacyMode','')|| (load('hidden',false)?'addresses':'none');if(!['none','addresses','screenshot'].includes(privacyMode))privacyMode='none';
  const privacy=el('button','nr-control nr-tool',[icon('eye'),el('span','nr-tool-label','Скрыть MAC и адреса')]);privacy.type='button';privacy.title='Скрыть MAC и адреса';privacy.setAttribute('aria-label','Скрыть MAC и адреса');privacy.setAttribute('aria-pressed',String(privacyMode!=='none'));const screenshot=el('button','nr-control nr-tool',[icon('screen'),el('span','nr-tool-label','Для скриншота')]);screenshot.type='button';screenshot.title='Для скриншота';screenshot.setAttribute('aria-label','Для скриншота');screenshot.setAttribute('aria-pressed',String(privacyMode==='screenshot'));
  const footerLinks=el('div','nr-shortcuts',[['admin/network/wireless','Беспроводная сеть','wifi'],['admin/network/network','Интерфейсы','network'],['admin/system/system','Система','settings'],['admin/status/logs','Журнал','info'],['admin/status/overview','Штатный обзор','device','?stock=1']].map(([p,t,i,q])=>{const a=dashLink(p,t,q);a.prepend(icon(i));a.append(icon('arrow','next'));return a}));
  const state=el('p','nr-state','Ожидание данных…');state.setAttribute('role','status');
- const graph=chart(),[lk,lb]=block('Карта соединений',null,'hero nr-map-hero',null,'router'),[gr,gb]=block('История связи',null,'nr-graph','История uplink · до 60 минут','chart'),nb=el('div','nr-journal-content'),nt=fold('lan','nr-card nr-journal nr-network',[heading('Локальная сеть','Адреса и мост LAN','network')],[nb]);
+ const graph=chart(),[lk,lb]=block('Карта соединений',null,'hero nr-map-hero',null,'router'),gr=el('section','nr-card nr-graph'),nb=el('div','nr-journal-content'),nt=fold('lan','nr-card nr-journal nr-network',[heading('Локальная сеть','Адреса и шлюз','network')],[nb]);
  const count=el('span','nr-chip','—'), wireless=wifiList(count,(key,b)=>modal.open(key,b));
  const reportBox=()=>{const b=el('button','nr-control',[icon('info'),'Скопировать отчёт']),t=el('textarea','nr-report'),note=el('p','nr-note');b.type='button';t.readOnly=true;t.rows=9;t.hidden=true;t.setAttribute('aria-label','Отчёт');
   b.onclick=()=>{if(!displayed||performance.now()-displayMono>12000){note.textContent='Нет свежих данных.';t.value='';t.hidden=true;return}t.value=reportText(displayed,saved);t.hidden=false;t.select();let done=false;try{done=document.execCommand('copy')}catch(_){}note.textContent=done?'Скопировано. MAC, адресов и названий сетей в отчёте нет.':'Не скопировалось само: выделите текст и скопируйте вручную.'};
   return el('div','nr-reportbox',[b,t,note])};
  const wifiHead=el('div','nr-sectionhead',[heading('Wi-Fi и клиенты','Только станции, подключённые к этому ретранслятору','wifi'),count]);
- const quality=el('div','nr-quality-panel',linkDiag(null)),log=journal(),updates=updater(root);gb.append(graph.body);const foot=el('span','','Опрос интерфейса только на открытой странице.');
- const seek=seeker(()=>{quick=true;refresh()});const ledLine=el('p','nr-note'),night=nightControl(()=>refresh());lk.firstChild.append(seek.toggle);lk.insertBefore(seek.panel,lb);lk.insertBefore(map,lb);lk.insertBefore(summary,lb);const linkDetails=fold('link-diag','nr-map-diagnostics',[el('span','','Диагностика LAN и радиолинии')],[quality,lb]);lk.append(linkDetails);
+ const quality=el('div','nr-quality-panel',linkDiag(null)),log=journal(),updates=updater(root);gr.append(graph.body);const foot=el('span','','Опрос интерфейса только на открытой странице.');
+ const seek=seeker(()=>{quick=true;refresh()});const ledLine=el('p','nr-note'),night=nightControl(()=>refresh());seek.toggle.replaceChildren(icon('pin'),el('span','','Поиск места'));seek.toggle.classList.add('nr-seek-toggle');lk.firstChild.append(seek.toggle);lk.querySelector('.nr-heading>div').prepend(linkState);lk.insertBefore(seek.panel,lb);lk.insertBefore(map,lb);lk.insertBefore(summary,lb);const linkDetails=fold('link-diag','nr-map-diagnostics',[el('span','','Диагностика LAN и радиолинии')],[quality,lb]);lk.append(linkDetails);
  lk.querySelector('.nr-heading').append(hint('link','PHY — согласованная скорость радиолинии, а не скорость интернета.'));
- const leds=fold('leds-block','nr-card nr-journal nr-leds',[heading('Светодиоды','Индикация сигнала и ночной режим','signal')],[el('div','nr-journal-content',[ledLine,el('p','nr-note','Два белых — от −67 дБм, один белый — от −78, красный — слабее, мигающий красный — нет связи. Переключение с запасом 2 дБ.'),night.body])]);
+ const leds=fold('leds-block','nr-card nr-journal nr-leds',[heading('Светодиоды','Индикация и ночной режим','bulb')],[el('div','nr-journal-content',[ledLine,el('p','nr-note','Два белых — от −67 дБм, один белый — от −78, красный — слабее, мигающий красный — нет связи. Переключение с запасом 2 дБ.'),night.body])]);
  const wifi=fold('wifi-clients','nr-card nr-wifi-section nr-secondary',[wifiHead],[wireless.body]);
- const resources=fold('resources','nr-card nr-secondary',[heading('Ресурсы','Профиль, процессор, память и хранилище','cpu')],[identityBox,metrics]);
+ const resources=fold('resources','nr-card nr-secondary',[heading('Ресурсы','Процессор и память','grid')],[identityBox,metrics]);
  const manage=fold('manage','nr-card nr-secondary nr-links',[heading('Управление','Штатные страницы LuCI','settings')],[footerLinks,reportBox(),el('p','nr-note','Панель меняет на роутере только часы ночного режима светодиодов. Штатный обзор доступен всегда.')]);
  // Show the recent journal on first appearance; retain the user's control.
  log.body.open=true;log.body.classList.add('nr-map-journal');
  root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,privacy,screenshot,retry])]),state,alerts,lk,
  el('div','nr-overview-lower',[gr,log.body]),
- wifi,el('div','nr-secondary-grid',[resources,nt,leds]),manage,
- updates.body,el('p','nr-foot',[foot,el('span','','Интерфейс · Nightfall Relay 0.1.0-alpha17')]));
+ el('div','nr-secondary-grid',[resources,nt,leds]),wifi,manage,
+ updates.panel,el('p','nr-foot',[foot,el('span','','Интерфейс · Nightfall Relay '+updaterVersion)]));
  const modal=details(root,()=>refresh());
  function setPrivacy(next){
   privacyMode=next;store('privacyMode',next);store('hidden',next!=='none');privacy.setAttribute('aria-pressed',String(next!=='none'));screenshot.setAttribute('aria-pressed',String(next==='screenshot'));
@@ -680,13 +738,16 @@ function setup(){
  function refreshHistory(){if(dead||document.hidden||historyBusy||performance.now()-historyAt<historyInterval)return;historyAt=performance.now();historyBusy=true;
   Promise.resolve().then(()=>readHistory()).then(historyData,()=>historyData(null)).then(h=>{if(dead||document.hidden||!root.isConnected)return;saved=h;graph.history(h);quality.replaceChildren(linkDiag(h,primary(displayed?.links||[])));log.update(h,displayed);wireless.diagnostics(h);modal.history(h);if(displayed)renderSummary(displayed)}).finally(()=>{historyBusy=false});
  }
- function clear(){displayed=null;clearTimeout(ageTimer);updates.resources(null);[lb,nb,metrics,identityBox,summary,map].forEach(n=>n.replaceChildren(el('p','nr-note','Нет актуальных данных.')));wireless.update(null);}
+ function clear(){displayed=null;clearTimeout(ageTimer);updates.resources(null);[lb,nb,metrics,identityBox,summary,map].forEach(n=>n.replaceChildren(el('p','nr-note','Нет актуальных данных.')));wireless.update(null);setLink('Нет свежих данных',false);}
  function renderSummary(s){const l=primary(s.links),p=matchedHistory(saved,l),att=pingAttempts(saved,p).filter(x=>x.epoch>=saved.now-300),loss=att.length?100*att.filter(x=>x.ping==='loss').length/att.length:null,v=identity(l)?l.signal:null;
-  summary.replaceChildren(el('div','nr-line',[el('div','nr-titleline',[glyph('signal','blue'),el('div','',[el('strong','',qualityLabel(v)),el('p','nr-min',identity(l)?(l.four===true?'WDS · 4 адреса':'Wi-Fi uplink'):'Соединение не подтверждено')])]),el('span','nr-chip nr-quick-status '+(identity(l)?'ok':'warn'),identity(l)?'Связь есть':'Нет подтверждения')]),
-   el('dl','nr-quick-grid',[cell('Сигнал WDS / Wi-Fi',unit(v,'дБм')),cell('Пинг шлюза',unit(p&&p.ping==='ok'?p.latency:null,'мс')),cell('Потери LAN · 5 мин',unit(loss,'%'))]),
+  const metric=(key,ic,label,value,u,sub)=>el('div','nr-cell '+key,[el('dt','',[icon(ic),el('span','',label)]),el('dd','',[el('span','nr-num',ok(value)?fmt.format(value).replace('-','−'):'—'),ok(value)?el('span','nr-unit',u):null]),el('p','nr-min',sub)]);
+  summary.replaceChildren(el('dl','nr-quick-grid',[metric('signal','signal',l&&l.four===true?'Сигнал WDS':'Сигнал Wi-Fi',v,'дБм',ok(v)?qualityLabel(v):'Нет подтверждения'),
+    metric('ping','pulse','Пинг шлюза',p&&p.ping==='ok'?p.latency:null,'мс',p?.ping==='loss'?'Шлюз не ответил':'Последний ответ'),
+    metric('loss','shield','Потери',loss,'%','За последние 5 минут')]),
    el('p','nr-min nr-quick-age','Последний живой замер: '+unit(Math.max(0,Math.floor((performance.now()-displayMono)/1000)),'с')+' назад'));
+  setLink(identity(l)?(l.four===true?'WDS в сети':'Wi-Fi в сети'):'Нет связи',!!identity(l));
   const quickCells=summary.querySelectorAll('.nr-quick-grid .nr-cell');['signal','ping','loss'].forEach((key,i)=>{const trend=miniTrend(saved,l,key);if(trend)quickCells[i]?.append(trend)});
-  clearTimeout(ageTimer);function age(){if(dead||document.hidden||displayed!==s)return;const ms=Math.max(0,performance.now()-displayMono),n=summary.querySelector('.nr-quick-age'),status=summary.querySelector('.nr-quick-status');if(n)n.textContent='Последний живой замер: '+unit(Math.floor(ms/1000),'с')+' назад'+(ms>12000?' · данные устарели':'');if(ms>12000&&status){status.textContent='Нет свежего замера';status.className='nr-chip nr-quick-status warn';map.querySelector('.nr-map-flow')?.classList.remove('connected','flow-rx','flow-tx');for(const n of map.querySelectorAll('.nr-flow-metric strong,.nr-map-band strong'))n.textContent='—';const description=map.querySelector('.nr-map-flow>strong');if(description)description.textContent='Нет свежих данных';for(const n of summary.querySelectorAll('.nr-quick-grid dd'))n.textContent='—';modal.update(null,displayWall,false,false)}ageTimer=setTimeout(age,1000)}age()
+  clearTimeout(ageTimer);function age(){if(dead||document.hidden||displayed!==s)return;const ms=Math.max(0,performance.now()-displayMono),n=summary.querySelector('.nr-quick-age'),status=linkState;if(n){n.classList.toggle('stale',ms>12000);}if(n)n.textContent='Последний живой замер: '+unit(Math.floor(ms/1000),'с')+' назад'+(ms>12000?' · данные устарели':'');if(ms>12000&&status){setLink('Нет свежего замера',false);map.querySelector('.nr-map-flow')?.classList.remove('connected','flow-rx','flow-tx');for(const n of map.querySelectorAll('.nr-flow-metric strong,.nr-map-band strong'))n.textContent='—';const description=map.querySelector('.nr-map-flow>strong');if(description)description.textContent='Нет свежих данных';for(const n of summary.querySelectorAll('.nr-quick-grid dd'))n.textContent='—';modal.update(null,displayWall,false,false)}ageTimer=setTimeout(age,1000)}age()
  }
  function present(s,record){
   const focused=document.activeElement?.dataset?.detail,focusedBand=document.activeElement?.dataset?.mapBand,primaryLink=primary(s.links);

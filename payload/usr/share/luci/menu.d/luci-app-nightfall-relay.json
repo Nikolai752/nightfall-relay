@@ -3,7 +3,7 @@
     "title": "Nightfall Relay",
     "order": 25,
     "action": {
-      "type": "view",
+      "type": "template",
       "path": "nightfall-relay/overview"
     },
     "depends": {
