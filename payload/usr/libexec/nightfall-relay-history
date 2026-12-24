@@ -11,7 +11,7 @@ case "$MODE:$#" in
   [ "${#input}" -le 1024 ] || exit 2
   IFACE=$(jsonfilter -s "$input" -e '@.ifname' 2>/dev/null) || exit 2
   MAC=$(jsonfilter -s "$input" -e '@.mac' 2>/dev/null | tr '[:upper:]' '[:lower:]')
-  case "$IFACE" in ''|*[!a-zA-Z0-9_.-]*|[.-]*) exit 2;; esac
+  case "$IFACE" in '*') ;; ''|*[!a-zA-Z0-9_.-]*|[.-]*) exit 2;; esac
   [ "${#IFACE}" -le 15 ] || exit 2
   case "$MAC" in [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;; *) exit 2;; esac;;
  *) exit 2;;

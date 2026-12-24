@@ -13,8 +13,16 @@ with tempfile.TemporaryDirectory() as d:
  for path in paths:
   out=target/path.lstrip('/');out.write_text('synthetic private data only\n');out.chmod(0o600)
  (target/'root'/'unrelated-secret').write_text('must not enumerate')
+ ram=target/'tmp/nightfall-relay-history/samples.tsv';ram.parent.mkdir(parents=True,exist_ok=True);ram.write_text('RAM only')
  command=['unshare']+([] if os.getuid()==0 else ['--user','--map-root-user'])+['--mount','--pid','--fork','chroot',str(target),'/sbin/sysupgrade','-l']
  a=subprocess.run(command,text=True,capture_output=True,check=True)
  assert set(paths)<=set(a.stdout.splitlines()),'Missing expected private keep-list path'
- assert '/root/unrelated-secret' not in a.stdout.splitlines()
+ assert '/root/unrelated-secret' not in a.stdout.splitlines() and '/tmp/nightfall-relay-history/samples.tsv' not in a.stdout.splitlines()
+ # Simulate reboot/restore with only the exact private keep paths from stock list.
+ # No firmware command, actual backup archive or host device is involved.
+ reboot=Path(d)/'restored';(reboot/'etc').mkdir(parents=True)
+ for path in paths:
+  source=target/path.lstrip('/');restored=reboot/path.lstrip('/');shutil.copy2(source,restored)
+  assert restored.read_bytes()==source.read_bytes() and restored.stat().st_mode&0o777==0o600
+ assert not (reboot/'tmp/nightfall-relay-history/samples.tsv').exists()
  print('PASS: actual official OpenWrt sysupgrade -l retains all five expected paths, no unrelated /root path or private contents')

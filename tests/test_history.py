@@ -103,6 +103,7 @@ esac
  assert {x['type'] for x in s['events']}=={'band','join'},s['events']
  assert read(130,'client',clientIf='ap0',clientMac=M)['samples'][-1]['id'] is None
  assert read(130,'client',clientIf='ap1',clientMac=M)['samples'][-1]['gap']
+ both=read(130,'client',clientIf='*',clientMac=M);assert both['samples'][-1]['freq']==5180 and both['samples'][-1]['ifname']=='ap1' and both['samples'][-1]['gap'];assert both['samples'][0]['freq']==2412
  # A failed AP dump cannot produce leave; failed survey or counter reset => undefined utilization.
  put('apfail','yes');put('survey0',survey(2412,-94,100,10));put('survey1','unsupported')
  put('link','Not connected.\n');b=sample(160);merge(b)
@@ -144,6 +145,15 @@ esac
  assert old.stat().st_size<=786432
  wall=time.monotonic();read(last);read_ms=(time.monotonic()-wall)*1000
  print(f'fixture 64 stations | retained {old.stat().st_size} B | 125 merges {dt:.2f}s wall, CPU {(cpu1.ru_utime+cpu1.ru_stime-cpu0.ru_utime-cpu0.ru_stime)*1000/125:.2f}ms/merge | read {read_ms:.1f}ms | child peak RSS {cpu1.ru_maxrss} KiB')
+ # Held/stopped sampler: history read and individual client history are read-only;
+ # repeated rendering must not resample, write new records or launch iw/ping.
+ held_bytes=old.read_bytes();held_stat=old.stat();held_calls=log.read_bytes();held_cpu0=resource.getrusage(resource.RUSAGE_CHILDREN);held_t=time.monotonic()
+ for _ in range(3):
+  assert read(last)==data
+  assert len(read(last,'client',clientIf='*',clientMac='02:11:22:33:44:00')['samples'])<=121
+ held_cpu1=resource.getrusage(resource.RUSAGE_CHILDREN)
+ assert old.read_bytes()==held_bytes and old.stat().st_mtime_ns==held_stat.st_mtime_ns and log.read_bytes()==held_calls
+ print(f'held 3 group + 3 client reads: {(time.monotonic()-held_t)*1000:.1f}ms wall, {(held_cpu1.ru_utime+held_cpu1.ru_stime-held_cpu0.ru_utime-held_cpu0.ru_stime)*1000:.1f}ms CPU; no writes or radio commands')
  assert read(last+3601)['state']=='waiting'
  # An explicitly invalid client request never exposes rows.
  assert read(last,'client',clientIf='bad;id',clientMac=M)['state']=='invalid'

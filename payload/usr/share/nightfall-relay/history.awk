@@ -202,17 +202,17 @@ function linkJSON(a,z,    p,f,noise,id,gap){
  gap=a[4]!="normal"||z[1]!="B"||z[5]!="up"||a[5]!="up"||a[6]!=z[6]||a[7]!=z[7]||a[9]!=z[9]
  return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(a[10])",\"rxPhy\":"jn(a[11])",\"txPhy\":"jn(a[12])",\"freq\":"jn(f)",\"bssid\":"js(a[7])",\"ifname\":"js(a[6])",\"state\":"q(a[5])",\"gateway\":"js(a[13])",\"ping\":"q(a[14])",\"latency\":"jn(a[15])",\"noise\":"jn(noise)",\"snr\":"jn(snr(a[10],noise))"}"
 }
-function clientJSON(a,z,    arr,b,c,i,id,secs,noise,sig,rx,tx,gap,f,p,found){
- id=secs=noise=sig=rx=tx=f=p="-";if(a[18]!="-"){c=split(a[18],arr,";");for(i=1;i<=c;i++){split(arr[i],b,",");if(b[1]==clientIf&&b[2]==clientMac){found=1;p=b[3];f=b[4];sig=b[5];rx=b[6];tx=b[7];secs=b[8];break}}}
- if(found){id=clientIf"|"clientMac"|"f;noise=noiseFor(a,p,f)}
+function clientJSON(a,z,    arr,b,c,i,id,secs,noise,sig,rx,tx,gap,f,p,found,iface){
+ id=secs=noise=sig=rx=tx=f=p=iface="-";if(a[18]!="-"){c=split(a[18],arr,";");for(i=1;i<=c;i++){split(arr[i],b,",");if((clientIf=="*"||b[1]==clientIf)&&b[2]==clientMac){found++;iface=b[1];p=b[3];f=b[4];sig=b[5];rx=b[6];tx=b[7];secs=b[8];if(clientIf!="*")break}}}
+ if(clientIf=="*"&&(found!=1||a[16]!=1)){found=0;secs=sig=rx=tx=f=p=iface="-"}if(found){id=iface"|"clientMac"|"f;noise=noiseFor(a,p,f)}
  gap=a[4]!="normal"||!found||!oldClientFound||oldClientId!=id||oldClientSecs!="-"&&secs!="-"&&secs+0<oldClientSecs+0+((z[1]=="B"?a[3]-z[3]:0)-5)
  oldClientFound=found;oldClientId=id;oldClientSecs=secs
- return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(sig)",\"rxPhy\":"jn(rx)",\"txPhy\":"jn(tx)",\"noise\":"jn(noise)",\"snr\":"jn(snr(sig,noise))"}"
+ return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(sig)",\"rxPhy\":"jn(rx)",\"txPhy\":"jn(tx)",\"noise\":"jn(noise)",\"snr\":"jn(snr(sig,noise))",\"freq\":"jn(f)",\"ifname\":"js(iface)"}"
 }
 function empty(state){print "{\"version\":1,\"state\":"q(state)",\"now\":"ji(epoch)",\"samples\":[],\"radios\":[],\"events\":[],\"truncated\":false,\"complete\":false}";exit}
 function reader(    a,z,i,k,line,sampleJson,radioJson,last,firstIndex,j){
  if(!intok(epoch,9999999999)||!intok(mono,4294967295)){epoch=0;empty("invalid")}
- if(mode=="client"&&(!ifok(clientIf)||mac(clientMac)!=clientMac||!clientMac))empty("invalid")
+ if(mode=="client"&&((clientIf!="*"&&!ifok(clientIf))||mac(clientMac)!=clientMac||!clientMac))empty("invalid")
  if(oldbad||!loadfile(old))empty("invalid")
  if(!n)empty("waiting")
  split(records[n],a,"|")

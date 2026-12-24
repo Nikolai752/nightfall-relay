@@ -31,6 +31,7 @@ async def main():
   assert not backend and not any(m=='set' for _,m in calls)
   async def labels(pg):return await pg.locator('.nr-wifi-section .nr-client strong').all_text_contents()
   await p1.locator('.nr-wifi-section').get_by_role('button',name='Подробнее: Старое имя').wait_for();await p2.locator('.nr-wifi-section').get_by_role('button',name='Подробнее: Основной A').wait_for()
+  await p2.locator('.nr-wifi-section').get_by_role('button',name='Подробнее: remote-c').click();assert 'Кэш:' in await p2.locator('.nr-name-provenance').inner_text();await p2.keyboard.press('Escape')
   vals=await labels(p2);assert 'local-b' in vals and 'remote-c' in vals and not any('expired-d' in x for x in vals) and any(x.startswith('Устройство') for x in vals),vals
   n=sum(m=='list' for tag,m in calls if tag=='one');await p1.locator('button[data-map-band="2.4"]').click();d=p1.get_by_role('dialog');await d.wait_for();assert await d.get_by_role('button',name='Подробнее: Старое имя').is_visible();assert sum(m=='list' for tag,m in calls if tag=='one')==n
   await d.get_by_role('button',name='Подробнее: Старое имя').click();assert 'этот браузер' in await d.locator('.nr-dialog-sub').inner_text();edit=d.get_by_role('textbox',name='Своё имя устройства');label='Своё <b> 198.51.100.1';await edit.fill(label);before=len(calls);await d.get_by_role('button',name='Сохранить имя').click();await d.get_by_role('heading',name=label).wait_for()

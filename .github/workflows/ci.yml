@@ -53,6 +53,7 @@ jobs:
           d="$RUNNER_TEMP/relay-native/rootfs"
           TEST_AWK="$d/lib/ld-musl-x86_64.so.1 --library-path $d/lib:$d/usr/lib $d/bin/busybox awk" python3 -B tests/test_snapshot.py
           python3 -B tests/test_history.py
+          TEST_AWK="$d/lib/ld-musl-x86_64.so.1 --library-path $d/lib:$d/usr/lib $d/bin/busybox awk" python3 -B tests/test_history.py
           python3 -B tests/test_leds.py
           python3 -B tests/test_names_sync.py "$RUNNER_TEMP/relay-native/rootfs" --wr-source "$GITHUB_WORKSPACE/.ci-wr-fixture"
           python3 -B tests/test_native_menu.py "$RUNNER_TEMP/relay-native/rootfs"
@@ -65,7 +66,7 @@ jobs:
       - name: Browser fixture
         run: |
           python3 -m pip install 'playwright==1.62.0'
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps chromium webkit
           echo "CHROMIUM=$(python3 -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
           echo "RELAY_STOCK_ROOT=$RUNNER_TEMP/relay-native/rootfs" >> "$GITHUB_ENV"
       - name: Real frontend regression tests
@@ -78,6 +79,8 @@ jobs:
           python3 -B tests/test_alpha16_review.py
           python3 -B tests/test_alpha17_topology.py
           python3 -B tests/test_native_browser.py "$RELAY_STOCK_ROOT" --shots "$RUNNER_TEMP/relay-native-shots"
+          python3 -B tests/test_maintenance_native.py "$RELAY_STOCK_ROOT" --shots "$RUNNER_TEMP/relay-native-shots"
+          python3 -B tests/test_maintenance_native.py "$RELAY_STOCK_ROOT" --browser webkit --shots "$RUNNER_TEMP/relay-webkit-shots"
       - name: Native LuCI screenshots (synthetic telemetry)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
