@@ -10,6 +10,11 @@
   <img src="https://img.shields.io/badge/LuCI-ucode-45B7A8?style=flat-square" alt="LuCI ucode">
   <img src="https://img.shields.io/badge/license-Apache%202.0-FFB86C?style=flat-square" alt="Apache 2.0">
 </p>
+<p align="center">
+  <a href="https://pay.cloudtips.ru/p/7e7fa6da"><img alt="Поддержать автора — CloudTips" src="https://img.shields.io/badge/%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C%20%D0%B0%D0%B2%D1%82%D0%BE%D1%80%D0%B0-b45309?style=for-the-badge"></a>
+</p>
+<p align="center">Nightfall Relay — бесплатный проект с открытым исходным кодом. Если он вам полезен, можно поддержать мою работу через CloudTips или <a href="https://github.com/Nikolai752/nightfall-relay/stargazers">поставить звезду на GitHub</a>. Поддержка полностью добровольная.</p>
+
 <p align="center"><a href="#возможности">Возможности</a> · <a href="#интерфейс">Интерфейс</a> · <a href="#установка">Установка</a> · <a href="#возврат-к-штатному-виду">Возврат</a> · <a href="#разработка-и-проверки">Разработка</a></p>
 
 > [!IMPORTANT]
