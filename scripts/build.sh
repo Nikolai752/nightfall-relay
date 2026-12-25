@@ -6,7 +6,11 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
 cp install.sh README.md LICENSE NOTICE.upstream CHANGELOG.md TESTING.md "$out/$base/"
-mkdir -p "$out/$base/docs";cp docs/UPDATES.md docs/COMMANDS.md docs/DEVICE-NAMES.md "$out/$base/docs/"
+# Ship only public manuals, never screenshots, fixtures or configuration from a working tree.
+mkdir -p "$out/$base/docs"
+for manual in COMMANDS DEVICE-NAMES UPDATES FAQ PHONE PHONE.en PHONE.zh-CN LOCALIZATION GUIDE.en GUIDE.zh-CN; do
+  cp "docs/$manual.md" "$out/$base/docs/"
+done
 # Optional, explicitly committed owner public key only; no secrets or untracked key material.
 if [ -e release-key.pub ] || [ -L release-key.pub ];then
  [ -f release-key.pub ] && [ ! -L release-key.pub ] && [ "$(wc -c < release-key.pub)" -le 512 ]

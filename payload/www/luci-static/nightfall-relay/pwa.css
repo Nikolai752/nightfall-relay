@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0. Small, standalone launcher and safe area. */
+/* CSS env() is the sole production source; variables allow notch geometry regression tests. */
+.nr-pwa-launcher,.nr-pwa-dashboard{--nr-app-top:env(safe-area-inset-top,0px);--nr-app-bottom:env(safe-area-inset-bottom,0px);--nr-app-left:env(safe-area-inset-left,0px);--nr-app-right:env(safe-area-inset-right,0px)}
+.nr-pwa-launcher{color-scheme:light dark}
+.nr-pwa-launcher body{margin:0;box-sizing:border-box;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;padding-top:max(24px,var(--nr-app-top,0px));padding-bottom:max(24px,var(--nr-app-bottom,0px));padding-left:max(24px,var(--nr-app-left,0px));padding-right:max(24px,var(--nr-app-right,0px));font:16px/1.5 system-ui,sans-serif;background:radial-gradient(ellipse at 8% 0%,#dceafa,transparent 65%),#f3f3f3;color:#202020}
+.nr-pwa-launcher [hidden]{display:none!important}
+.nr-pwa-card{box-sizing:border-box;width:min(100%,460px);min-width:0;padding:24px;border:1px solid #d5d9de;border-radius:20px;background:#fff;box-shadow:0 12px 32px #12334d14}
+.nr-pwa-card img{display:block;border-radius:18px}.nr-pwa-brand{margin:10px 0 0;font-size:13px;font-weight:650;letter-spacing:.01em;color:#0067c0}
+.nr-pwa-card h1{font-size:clamp(23px,6vw,32px);line-height:1.2;margin:8px 0;letter-spacing:-.03em}.nr-pwa-card ol{padding-inline-start:20px}.nr-pwa-card li{margin:9px 0}
+.nr-pwa-action{box-sizing:border-box;display:block;width:100%;margin:12px 0;padding:12px;border:1px solid #0067c0;border-radius:9px;background:#0067c0;color:#fff;text-decoration:none;text-align:center;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+.nr-pwa-action:focus-visible{outline:2px solid currentColor;outline-offset:3px}.nr-pwa-note{font-size:13px;color:#565c65;margin-bottom:0}
+@media(prefers-color-scheme:dark){.nr-pwa-launcher body{background:radial-gradient(ellipse at 8% 0%,#15334c,transparent 65%),#202020;color:#f0f0f0}.nr-pwa-card{background:#292929;border-color:#494949}.nr-pwa-brand{color:#60cdff}.nr-pwa-note{color:#bfc3cc}}
+@media(max-width:355px){.nr-pwa-launcher body{padding-left:max(14px,var(--nr-app-left,0px));padding-right:max(14px,var(--nr-app-right,0px))}.nr-pwa-card{padding:18px}}
+[data-nr-web-app]{font-size:12px;margin:12px 0;text-align:center}[data-nr-web-app][hidden]{display:none!important}[data-nr-web-app] a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px}
+/* Dashboard view already protects full-screen dialog controls with its own
+ * --nr-safe-* variables. Keep native navigation and footer in the safe area;
+ * these rules do not touch unrelated LuCI routes or the login form. */
+.nr-pwa-dashboard body.nr-overview-active>header{padding-top:calc(8px + var(--nr-app-top,0px));padding-left:max(12px,calc((100% - 1350px)/2),var(--nr-app-left,0px));padding-right:max(12px,calc((100% - 1350px)/2),var(--nr-app-right,0px))}
+.nr-pwa-dashboard body.nr-overview-active{padding-bottom:max(5px,var(--nr-app-bottom,0px))}
+.nr-pwa-dashboard body.nr-overview-active #maincontent{padding-inline-start:var(--nr-app-left,0px);padding-inline-end:var(--nr-app-right,0px)}
+@media(max-width:750px){
+ .nr-pwa-dashboard body.nr-overview-active>header{padding-top:calc(6px + var(--nr-app-top,0px));padding-left:max(10px,var(--nr-app-left,0px));padding-right:max(10px,var(--nr-app-right,0px))}
+}

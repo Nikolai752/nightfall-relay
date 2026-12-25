@@ -5,6 +5,8 @@ const allowed = ctx.authsession && ('read' in ctx.authacl?.['access-group']?.['l
 // The dedicated menu is accessible with Relay rights alone. Do not expose the
 // native Overview through it, whose route uses a different LuCI ACL.
 const native = ctx.path?.[2] == 'overview';
+// Native dispatcher.lang is the resolved LuCI locale (see dispatcher.uc).
+const ru = !dispatcher.lang || dispatcher.lang == 'ru' || index(dispatcher.lang, 'ru-') == 0;
 if (native && (!allowed || http.formvalue('stock') == '1')) {
   include('admin_status/index');
 } else if (!allowed) {
@@ -14,15 +16,17 @@ if (native && (!allowed || http.formvalue('stock') == '1')) {
 } else {
   include('header');
 %}
-  <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ _('Штатный обзор') }}</a></p>
+  <p class="nr-native-fallback"><a href="{{ dispatcher.build_url('admin/status/overview') }}?stock=1">{{ ru ? 'Штатный обзор' : 'Stock overview' }}</a></p>
   <div id="view"><div class="spinning">{{ _('Loading view…') }}</div></div>
+  <p data-nr-web-app><a href="/luci-static/nightfall-relay/app.html?v=1">{{ ru ? 'Веб-приложение для телефона' : 'Phone web app' }}</a></p>
+  <script defer src="/luci-static/nightfall-relay/pwa.js?v=1"></script>
   <script>
     // Native LuCI keys module requests by its own firmware/package revision,
     // which a TAR update does not change. Override it only for the synchronous
     // creation of this one module request; restore before any promises resume.
     L.require('ui').then(function(ui) {
       const previousRevision = L.env.resource_version;
-      L.env.resource_version = 'nightfall-0.1.0-alpha23-r2';
+      L.env.resource_version = 'nightfall-0.1.0';
       try {
         return ui.instantiateView('nightfall-relay/overview');
       } finally {

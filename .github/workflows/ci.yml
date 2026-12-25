@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -34,6 +34,7 @@ jobs:
         run: |
           # Root is used only for the disposable, synthetic OpenWrt chroot.
           sudo -- "$(command -v python3)" -B tests/test_names_backend.py "$RUNNER_TEMP/relay-native/rootfs" --require-rpcd
+          sudo -- "$(command -v python3)" -B tests/test_stable_reboot.py "$RUNNER_TEMP/relay-native/rootfs" --require-rpcd
           sudo -- "$(command -v python3)" -B tests/test_firmware_keep.py "$RUNNER_TEMP/relay-native/rootfs"
       - name: Shell, archive and local functional tests
         run: |
@@ -47,12 +48,19 @@ jobs:
           test "$sha" = "$(sha256sum "dist/nightfall-relay-$v.tar.gz")"
           (cd dist && sha256sum -c "nightfall-relay-$v.tar.gz.sha256")
           python3 -B tests/test_update_manifest.py
+          python3 -B tests/test_stable_release.py "$RUNNER_TEMP/relay-native/rootfs"
+          python3 -B scripts/assemble-ui.py --check
+          node --expose-internals scripts/localize-ui.mjs payload/www/luci-static/resources/view/nightfall-relay/overview.js --check
+          node tests/test_ui_locale_unit.mjs
+          node tests/test_stable_logic.cjs
           python3 -B tests/test_install.py
           python3 -B tests/test_apk_names_layout.py
           python3 -B tests/test_snapshot.py
           d="$RUNNER_TEMP/relay-native/rootfs"
           TEST_AWK="$d/lib/ld-musl-x86_64.so.1 --library-path $d/lib:$d/usr/lib $d/bin/busybox awk" python3 -B tests/test_snapshot.py
           python3 -B tests/test_history.py
+          python3 -B tests/test_stable_resource_history.py
+          TEST_AWK="$d/lib/ld-musl-x86_64.so.1 --library-path $d/lib:$d/usr/lib $d/bin/busybox awk" python3 -B tests/test_stable_resource_history.py
           TEST_AWK="$d/lib/ld-musl-x86_64.so.1 --library-path $d/lib:$d/usr/lib $d/bin/busybox awk" python3 -B tests/test_history.py
           python3 -B tests/test_leds.py
           python3 -B tests/test_names_sync.py "$RUNNER_TEMP/relay-native/rootfs" --wr-source "$GITHUB_WORKSPACE/.ci-wr-fixture"
@@ -63,6 +71,8 @@ jobs:
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --alpha18-owner
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --alpha18-other
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --previous
+          python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha23
+          python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha25
       - name: Browser fixture
         run: |
           python3 -m pip install 'playwright==1.62.0'
@@ -72,6 +82,11 @@ jobs:
       - name: Real frontend regression tests
         run: |
           python3 -B tests/test_names_ui.py
+          python3 -B tests/test_stable_i18n.py
+          python3 -B tests/test_stable_i18n.py --browser webkit
+          python3 -B tests/test_stable_controls.py
+          python3 -B tests/test_stable_pwa.py "$RELAY_STOCK_ROOT"
+          python3 -B tests/test_stable_pwa.py "$RELAY_STOCK_ROOT" --browser webkit
           python3 -B tests/test_nav.py
           python3 -B tests/test_view.py
           python3 -B tests/test_update_view.py

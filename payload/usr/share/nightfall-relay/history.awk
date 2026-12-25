@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Volatile file: B|epoch|mono|reason|state|iface|peer|phy|freq|RSSI|RX|TX|gateway|ping|latency|complete|APs|stations|radios
+# Optional append-only fields 20..23: CPU total/idle ticks, CPU/SoC temperature (C), sensor identity.
+# Legacy 19-field buckets carry no resource measurements.
 # AP: iface,phy,freq,complete; station: iface,MAC,phy,freq,RSSI,RX,TX,seconds; radio: phy,freq,noise,active,busy.
 function intok(v,max){return v~/^[0-9]+$/&&length(v)<=16&&v+0<=max}
 function number(v,lo,hi){return v~/^-?[0-9]+([.][0-9]+)?$/&&length(v)<=18&&v+0>=lo&&v+0<=hi}
@@ -114,14 +116,39 @@ function gateway(    d,c,l,a,g,n,yes,found,rt,rc,j,via,dev,got){
   if(l~/1 packets transmitted, 0 packets received/)got=1
  };rc=close(c);if(rc==0)ping="ok";else if((rc==1||rc==256)&&got)ping="loss";else ping="unknown";if(ping!="ok")lat="-"
 }
+# The original supervised sampler command also enables resource measurements.
+# Explicit resource=0 is reserved for legacy-format test fixtures. sysroot is a test
+# fixture prefix, never an RPC argument. All reads are bounded by fixed paths.
+function resourceStats(    f,l,a,n,i,k,total,idle,ok,path,typ,t,r,z){
+ cpuTotal=cpuIdle=tempC=sensor="-"
+ f=sysroot "/proc/stat"
+ r=(getline l<f);close(f)
+ if(r==1){
+  n=fields(l,a);total=0;ok=(a[1]=="cpu"&&n>=5)
+  for(i=2;i<=n&&i<=9;i++){if(!intok(a[i],9007199254740991)){ok=0;break}total+=a[i]+0}
+  idle=a[5]+0+(n>=6?a[6]+0:0)
+  if(ok&&total>0&&total<=9007199254740991&&idle<=total){cpuTotal=sprintf("%.0f",total);cpuIdle=sprintf("%.0f",idle)}
+ }
+ for(z=0;z<12;z++){
+  path=sysroot "/sys/class/thermal/thermal_zone"z;f=path "/type";typ=""
+  r=(getline typ<f);close(f)
+  # Do not silently interpret Wi-Fi, battery, ambient or unlabeled zones as CPU.
+  if(r!=1||length(typ)>40||tolower(typ)!~/^(cpu|soc)([-_.][a-z0-9]+)*$/)continue
+  f=path "/temp";t="";r=(getline t<f);close(f)
+  if(r!=1||t!~/^-?[0-9]+$/||length(t)>8||t+0< -40000||t+0>200000)continue
+  tempC=sprintf("%.3f",t/1000);sensor=z ":" typ;break
+ }
+}
 function sample(){
  if(!intok(epoch,9999999999)||!intok(mono,4294967295))exit 2
  wstate="unknown";wif=wpeer=wphy=wfreq=wsignal=wrx=wtx=gw=lat="-";ping="unknown"
+ resource=(resource!~/^0$/);if(resource)resourceStats()
  baseDev();gateway()
- print "B|"epoch"|"mono"|normal|"wstate"|"wif"|"wpeer"|"wphy"|"wfreq"|"wsignal"|"wrx"|"wtx"|"gw"|"ping"|"lat"|"complete"|" (aps?aps:"-") "|" (stations?stations:"-") "|" (radios?radios:"-")
+ print "B|"epoch"|"mono"|normal|"wstate"|"wif"|"wpeer"|"wphy"|"wfreq"|"wsignal"|"wrx"|"wtx"|"gw"|"ping"|"lat"|"complete"|" (aps?aps:"-") "|" (stations?stations:"-") "|" (radios?radios:"-") (resource?"|"cpuTotal"|"cpuIdle"|"tempC"|"sensor:"")
 }
-function validline(l,a,    ar,sr,rr,b,j,key,apP,apF,macSeen,radSeen,na,ns,nr){
- if(length(l)>8192||split(l,a,"|")!=19||a[1]!="B"||!intok(a[2],9999999999)||!intok(a[3],4294967295)||a[4]!~/^(normal|start|restart|clock|interval|invalid)$/||a[5]!~/^(up|down|unknown)$/)return 0
+function validline(l,a,    ar,sr,rr,b,j,key,apP,apF,macSeen,radSeen,na,ns,nr,nf){
+ nf=split(l,a,"|")
+ if(length(l)>8192||(nf!=19&&nf!=23)||a[1]!="B"||!intok(a[2],9999999999)||!intok(a[3],4294967295)||a[4]!~/^(normal|start|restart|clock|interval|invalid)$/||a[5]!~/^(up|down|unknown)$/)return 0
  if(a[5]=="up"){if(!ifok(a[6])||mac(a[7])!=a[7]||a[7]=="")return 0}
  else if(a[6]!="-"||a[7]!="-"||a[8]!="-"||a[9]!="-"||a[10]!="-"||a[11]!="-"||a[12]!="-")return 0
  if(!iopt(a[8],255)||!nopt(a[9],2000,7200)||!nopt(a[10],-127,0)||!nopt(a[11],0,100000)||!nopt(a[12],0,100000))return 0
@@ -137,6 +164,11 @@ function validline(l,a,    ar,sr,rr,b,j,key,apP,apF,macSeen,radSeen,na,ns,nr){
  if(a[19]!="-"){nr=split(a[19],rr,";");if(nr>8)return 0;for(j=1;j<=nr;j++){
    if(split(rr[j],b,",")!=5||!intok(b[1],255)||b[1] in radSeen||!number(b[2],2400,5924)||!(b[2]<2500||b[2]>=4900)||!nopt(b[3],-127,-20)||!iopt(b[4],9007199254740991)||!iopt(b[5],9007199254740991)||b[4]!="-"&&b[5]!="-"&&b[5]+0>b[4]+0)return 0;radSeen[b[1]]=1
  }}
+ if(nf==23){
+  if(!iopt(a[20],9007199254740991)||!iopt(a[21],9007199254740991)||((a[20]=="-")!=(a[21]=="-"))||a[20]!="-"&&(a[20]+0<=0||a[21]+0>a[20]+0))return 0
+  if(!nopt(a[22],-40,200)||((a[22]=="-")!=(a[23]=="-")))return 0
+  if(a[23]!="-"&&(length(a[23])>43||tolower(a[23])!~/^([0-9]|1[01]):(cpu|soc)([-_.][a-z0-9]+)*$/))return 0
+ }
  return 1
 }
 function loadfile(p,   l,r,a,lastE,lastM,k){
@@ -158,7 +190,7 @@ function merge(    rawline,a,z,l,reason,e,m,firstIndex,i,total,valid){
   else if(first)reason="restart"
   else if(m-z[3]>75)reason="interval"
  }else if(reason=="normal")reason="start"
- a[4]=reason;l=a[1];for(i=2;i<=19;i++)l=l"|"a[i];records[++n]=l
+ a[4]=reason;l=a[1];for(i=2;i<=(23 in a?23:19);i++)l=l"|"a[i];records[++n]=l
  total=0;firstIndex=n;for(i=n;i>=1;i--){split(records[i],z,"|");if(n-i>=121||m-z[3]>3600||total+length(records[i])+1>786432)break;total+=length(records[i])+1;firstIndex=i}
  for(i=firstIndex;i<=n;i++)print records[i]
 }
@@ -172,7 +204,33 @@ function event(type,e,prev,macval,from,to,    j){
 }
 function classifyBand(f){return f=="-"?0:f<2500?24:f<5925?5:6}
 function sameAPs(a,z,    aa,bb,x,y,i,n,m,k){n=a=="-"?0:split(a,aa,";");m=z=="-"?0:split(z,bb,";");if(n!=m)return 0;for(i=1;i<=n;i++){split(aa[i],x,",");k[x[1]]=1};for(i=1;i<=m;i++){split(bb[i],y,",");if(!(y[1] in k))return 0};return 1}
+function resourceContinuous(a,z){return z[1]=="B"&&a[4]=="normal"&&a[3]-z[3]>=30&&a[3]-z[3]<=75}
+function resourceValue(a,k){return k in a?a[k]:"-"}
+function cpuPercent(a,z,    total,idle,dt,di){
+ if(!resourceContinuous(a,z)||resourceValue(a,20)=="-"||resourceValue(z,20)=="-")return "-"
+ total=a[20]+0;idle=a[21]+0;dt=total-(z[20]+0);di=idle-(z[21]+0)
+ # Both idle and non-idle counters are monotonic; reject resets or impossible deltas.
+ if(dt<=0||di<0||di>dt)return "-"
+ return sprintf("%.1f",100*(dt-di)/dt)
+}
+function thermalEvents(a,z,    cur,prior,identity){
+ cur=resourceValue(a,22);prior=resourceValue(z,22);identity=resourceValue(a,23)
+ if(cur=="-"){thermalState="";return}
+ # First reading, missing samples, service restart or sensor switch establish
+ # a baseline. No transition can be inferred across an unobserved interval.
+ if(!resourceContinuous(a,z)||prior=="-"||identity!=resourceValue(z,23)||thermalState==""){
+  thermalState=cur+0>=85?"hot":cur+0<=80?"cool":"unknown";return
+ }
+ if(cur+0>=85&&thermalState!="hot"){
+  if(thermalState=="cool")event("thermal_hot",a[2],z[2],"-",prior,cur)
+  thermalState="hot"
+ }else if(cur+0<=80&&thermalState!="cool"){
+  if(thermalState=="hot")event("thermal_recovered",a[2],z[2],"-",prior,cur)
+  thermalState="cool"
+ }
+}
 function observe(a,z,    arr,b,i,c,m,k){
+ thermalEvents(a,z)
  for(k in currentMac)delete currentMac[k];for(k in currentFreq)delete currentFreq[k]
  if(a[18]!="-"){c=split(a[18],arr,";");for(i=1;i<=c;i++){split(arr[i],b,",");m=b[2];currentMac[m]++;currentFreq[m]=b[4]}}
  if(z[1]=="B"&&a[4]=="normal"&&a[3]-z[3]<=75){
@@ -200,7 +258,7 @@ function radiosJSON(a,z,    ar,oldr,b,d,c,i,n,prevN,active,busy,pct,out,key){
 function linkJSON(a,z,    p,f,noise,id,gap){
  p=a[8];f=a[9];noise=noiseFor(a,p,f);id=a[5]=="up"?a[6]"|"a[7]"|"f:"-"
  gap=a[4]!="normal"||z[1]!="B"||z[5]!="up"||a[5]!="up"||a[6]!=z[6]||a[7]!=z[7]||a[9]!=z[9]
- return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(a[10])",\"rxPhy\":"jn(a[11])",\"txPhy\":"jn(a[12])",\"freq\":"jn(f)",\"bssid\":"js(a[7])",\"ifname\":"js(a[6])",\"state\":"q(a[5])",\"gateway\":"js(a[13])",\"ping\":"q(a[14])",\"latency\":"jn(a[15])",\"noise\":"jn(noise)",\"snr\":"jn(snr(a[10],noise))"}"
+ return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(a[10])",\"rxPhy\":"jn(a[11])",\"txPhy\":"jn(a[12])",\"freq\":"jn(f)",\"bssid\":"js(a[7])",\"ifname\":"js(a[6])",\"state\":"q(a[5])",\"gateway\":"js(a[13])",\"ping\":"q(a[14])",\"latency\":"jn(a[15])",\"noise\":"jn(noise)",\"snr\":"jn(snr(a[10],noise))",\"cpuPct\":"jn(cpuPercent(a,z))",\"tempC\":"jn(resourceValue(a,22))",\"sensor\":"js(resourceValue(a,23))",\"resourceGap\":"bool(!resourceContinuous(a,z))",\"tempGap\":"bool(!resourceContinuous(a,z)||resourceValue(a,22)=="-"||resourceValue(z,22)=="-"||resourceValue(a,23)!=resourceValue(z,23))"}"
 }
 function clientJSON(a,z,    arr,b,c,i,id,secs,noise,sig,rx,tx,gap,f,p,found,iface){
  id=secs=noise=sig=rx=tx=f=p=iface="-";if(a[18]!="-"){c=split(a[18],arr,";");for(i=1;i<=c;i++){split(arr[i],b,",");if((clientIf=="*"||b[1]==clientIf)&&b[2]==clientMac){found++;iface=b[1];p=b[3];f=b[4];sig=b[5];rx=b[6];tx=b[7];secs=b[8];if(clientIf!="*")break}}}

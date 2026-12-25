@@ -12,7 +12,9 @@ from playwright.sync_api import sync_playwright, expect
 from test_snapshot import fixture, run
 
 R=Path(__file__).resolve().parents[1]
-v=(R/'VERSION').read_text().strip();ui_revision=v+'-r2'
+# Stable releases use their public version verbatim; historical alpha22-r2
+# below remains an independent warm-cache fixture with its exact old revision.
+v=(R/'VERSION').read_text().strip();ui_revision=v
 def asset_requested(urls,filename,revision):
  return any(urlsplit(q).path.endswith('/'+filename) and urlsplit(q).query=='v='+revision for q in urls)
 p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--owner18',type=Path,help='Override pinned owner alpha18 fixture with prevalidated extracted directory');p.add_argument('--other18',type=Path,help='Override pinned alternate alpha18 fixture with prevalidated extracted directory');p.add_argument('--gallery',type=Path);p.add_argument('--measure-owner-only',action='store_true',help='Measure baseline event contrast only');p.add_argument('--predecessor',choices=['cold','old','owner18','other18','from19','from20','from21','from22','from22r2'],action='append');p.add_argument('--map-only',action='store_true',help='Run the live branch scenario and skip the five-source browser matrix');p.add_argument('--new-checkout',action='store_true',help='Use checkout rather than packed release during development');args=p.parse_args()
