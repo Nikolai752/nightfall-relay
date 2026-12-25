@@ -291,7 +291,7 @@ else:raise SystemExit(4)
    shutil.rmtree(meta);run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
    install={'version':v1,'sha256':expected};assert recheck()['state']=='available'
    if v1==target:
-    # Force a rename failure on the final alpha21→alpha23 step. All old owned
+    # Force a rename failure on the final transition from alpha21. All old owned
     # paths, private files and RAM history must still have their original bytes.
     prior={str(x.relative_to(root)):x.read_bytes() for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
     mark.touch();sh(b/'mv','#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ -f '+quote(str(mark))+' ];then rm '+quote(str(mark))+';exit 1;fi;;esac\nexec '+quote(real_mv)+' "$@"\n')

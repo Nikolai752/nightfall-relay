@@ -317,7 +317,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  assert st['led_enabled'] and not st['led_running'] and 'leds:start' not in st['calls'][calls:]
  assert st['names_enabled'] and not st['names_running'] and 'names:start' not in st['calls'][calls:]
  run('remove');assert before==snap()
- # Fully disabled/stopped opt-in services stay disabled through alpha21→alpha23.
+ # Fully disabled/stopped opt-in services stay disabled through the final transition from alpha21.
  subprocess.run(['sh','install.sh','install'],cwd=olddir,env=oldenv,capture_output=True,check=True)
  service_change(led_running=False,led_registered=False,led_enabled=False,names_running=False,names_registered=False,names_enabled=False)
  calls=len(service_state()['calls']);run('upgrade');st=service_state()
@@ -361,7 +361,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
    # The exact new same-version package is not an allowed predecessor.
    final=snap();calls=len(service_state()['calls']);run('check-upgrade',False);run('upgrade',False);assert final==snap() and len(service_state()['calls'])==calls
    run('remove');night.unlink();assert before==snap()
-  print('PASS strict alpha22 '+variant+'→alpha23: mixed/modified/final refusal, rollback, private data and service states preserved',flush=True)
+  print('PASS strict alpha22 '+variant+'→'+v+': mixed/modified/final refusal, rollback, private data and service states preserved',flush=True)
  # Reject an altered archive file before writing anything.
  (pp/'payload/usr/share/nightfall-relay/VERSION').write_text('bad')
  run('install',False);assert before==snap()
