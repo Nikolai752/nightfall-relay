@@ -1,6 +1,47 @@
 # История изменений Nightfall Relay
 
-Все версии ниже экспериментальные; это не стабильные релизы и не прошивки устройств.
+Nightfall Relay — приложение LuCI, не прошивка устройства. Версии alpha ниже экспериментальные.
+
+## 0.1.0 (первый стабильный выпуск)
+
+### Русский
+
+- Сохранён авторский интерфейс alpha23 и изменения alpha24/25: компактное окно «Ресурсы», метки CPU/памяти/температуры, шкала температуры, мини-графики открытой страницы, числовой CSV часовой истории связи без адресов и имён, улучшенные подписи карты, цвет RSSI и пустое состояние журнала.
+- Поиск места сравнивает сопоставимые серии из десяти свежих измерений на одном BSSID, частоте и ширине. До восьми мест остаются в браузере; показан лучший результат. Старое место без сведений об условиях не побеждает в сравнении.
+- CPU и температура CPU/SoC собираются пассивным существующим sampler за час в RAM; совместимость прежних 19-полевых срезов, пропуски и неизвестные значения сохранены. Журнал «Система» отмечает перегрев ≥85 °C и восстановление ≤80 °C по сопоставимым измерениям. Нет записи истории на flash/USB.
+- Оценка качества WDS за час с полнотой наблюдений; подсказка о занятом канале использует только свежий измеренный survey. Нет сканирования, автоматической смены частоты, конфигурации сети или подмены пропусков обрывами.
+- Слабый сигнал клиента выделяется по реальному замеру. Ручной тип/значок привязан к MAC и хранится в браузере, не определяется по MAC/OUI/IP автоматически.
+- Безопасная перезагрузка RE через штатный `system.reboot`, отдельный write ACL, явное подтверждение и защита в интерфейсе от запуска во время обновления. Веб-приложение на телефоне с локальными manifest/иконкой и штатным входом LuCI; без service worker и offline-кэша. Русский и английский интерфейс.
+- Релизный workflow поддерживает подписанный стабильный v0.1.0, точные манифесты переходов прежних alpha23/24/25, проверку тегов, скачанных assets и версии. Alpha24/25 — известные пользовательские кандидаты, а не подписанные релизы. OTA активируется владельцем отдельно; стабильная версия не получает alpha автоматически.
+- Документация и тесты обновлены; успешные проверки CI относятся только к фактическому коммиту. Физический 0.1.0, ночной режим после аппаратного перезапуска, реальный iPhone и долговременная ARM-нагрузка требуют проверки на устройстве. Спасибо YaFokusnik и Codex.
+
+### English
+
+- Keeps the owner's alpha23 design and alpha24/25 refinements: compact Resources dialog, CPU/RAM/temperature states, temperature scale, live mini charts, anonymous numeric link-history CSV, clearer map labels, signal colours and empty journal.
+- Placement comparison uses ten fresh readings on the same BSSID, frequency and width. Up to eight browser-local locations; a best result is shown only amongst comparable locations.
+- Existing passive sampler retains one hour of CPU and CPU/SoC temperature in RAM alongside legacy 19-field records. Missing measurements stay unknown; system journal records ≥85°C heat and ≤80°C recovery from comparable readings. No history writes to flash/USB.
+- WDS hour quality includes measurement coverage; busy-channel advice only from fresh survey data, without scans or automatic channel changes. Client weak-signal markers and manually selected MAC-keyed browser-local types, never guessed by vendor or IP.
+- Explicit confirmation and dedicated native `system.reboot` write permission; LAN interruption and RAM loss are explained. Phone web app uses local manifest/icons and normal LuCI authentication, no service worker/offline telemetry. Russian and English UI.
+- Signed stable `v0.1.0` workflow checks exact tag, commit, version, assets and known alpha23/24/25 predecessors. Owner activation remains separate; stable does not auto-update to alpha. Hardware confirmation and CI are reported only for actual tests/commit. Thanks to YaFokusnik and Codex.
+
+### 简体中文
+
+- 保留作者 alpha23 的界面和 alpha24/25 改进：紧凑的资源窗口、CPU/内存/温度状态、温度刻度、小型实时图表、匿名数字 CSV、地图标签放大、信号颜色和空日志状态。
+- 位置比较仅使用同一 BSSID、频率、带宽的十次最新测量，最多保存八个浏览器本地位置，仅在可比较的数据中标记最佳位置。
+- 现有被动采样器在 RAM 中保存一小时 CPU 与 CPU/SoC 温度记录，兼容旧 19 字段样本；缺失数据不填零。可比较温度测量达到 ≥85°C 时记过热，降至 ≤80°C 时记恢复。不向闪存或 USB 写历史。
+- WDS 一小时质量包含测量覆盖率；仅根据最新实际频道占用率给建议，不主动扫描、不自动换频道。客户端弱信号提示，手动选择的设备图标按 MAC 存在浏览器，不按厂商或 IP 猜测。
+- 通过独立写权限和确认对话框调用 OpenWrt 原生 `system.reboot`，明确短暂断网和 RAM 历史丢失。手机 Web 应用使用本地图标、manifest 和 LuCI 正常认证，无 service worker 或离线遥测缓存。支持俄语和英语界面。
+- 签名稳定版 v0.1.0 工作流核对准确标签、提交、版本、资源与已知 alpha23/24/25 清单。OTA 由维护者另行启用，稳定版不会自动更新为 alpha。CI 和硬件测试只报告实际完成的结果。感谢 YaFokusnik 和 Codex。
+
+## 0.1.0-alpha25 (тестовый кандидат, не подписан)
+
+- Главная страница: крупнее подписи на карте, цвет сигнала по уровню, оформленный пустой журнал, ровные нижние блоки.
+
+## 0.1.0-alpha24 (тестовый кандидат, не подписан)
+
+- Окно «Ресурсы»: компактный профиль устройства, метки состояния процессора, памяти и температуры, шкала температуры, «История в RAM» во всю ширину.
+- Мини-графики процессора, памяти и температуры за последние замеры открытой страницы. На роутере ничего не добавлено.
+- Выгрузка часовой истории связи в CSV из браузера, без MAC, IP и названий сетей.
 
 ## 0.1.0-alpha23 (подписанный prerelease, 2026-12-24)
 

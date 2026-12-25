@@ -75,6 +75,14 @@ www/luci-static/nightfall-relay/dashboard.css
 www/luci-static/nightfall-relay/mobile.css
 www/luci-static/nightfall-relay/logo.svg
 www/luci-static/nightfall-relay/logo_48.png
+usr/share/rpcd/acl.d/luci-app-nightfall-relay-reboot.json
+www/luci-static/nightfall-relay/app.html
+www/luci-static/nightfall-relay/manifest.json
+www/luci-static/nightfall-relay/pwa.css
+www/luci-static/nightfall-relay/pwa.js
+www/luci-static/nightfall-relay/relay_180.png
+www/luci-static/nightfall-relay/relay_192.png
+www/luci-static/nightfall-relay/relay_512.png
 www/luci-static/resources/view/nightfall-relay/overview.js
 usr/share/luci/menu.d/zz-nightfall-relay-overview.json
 usr/share/nightfall-relay/VERSION'
@@ -293,7 +301,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -337,7 +345,7 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -434,7 +442,7 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -500,7 +508,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

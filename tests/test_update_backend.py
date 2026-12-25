@@ -12,9 +12,13 @@ assert L.is_file() and (F/'usr/lib/ucode/fs.so').is_file(), 'usage: test_update_
 previous='--previous' in sys.argv
 variant=next((x.removeprefix('--alpha18-') for x in sys.argv if x.startswith('--alpha18-')),None)
 assert variant in (None,'owner','other')
-v0='0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16')
+stable_from=next((x.removeprefix('--stable-from=') for x in sys.argv if x.startswith('--stable-from=')),None)
+assert stable_from in (None,'alpha23','alpha24','alpha25')
+assert not stable_from or not (previous or variant)
+v0='0.1.0-'+stable_from if stable_from else ('0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16'))
 target=(R/'VERSION').read_text().strip()
-v1=target if variant else '0.1.0-alpha17'
+v1=target if variant or stable_from else '0.1.0-alpha17'
+assert not stable_from or v1=='0.1.0', 'Stable migration tests require the actual stable candidate'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -34,7 +38,20 @@ with tempfile.TemporaryDirectory() as td:
  rootenv={**env, 'RELAY_TEST_ROOT':str(root)}
  # Both baselines are reconstructed from immutable release commits.
  source=t/'previous';source.mkdir()
- if variant:
+ if stable_from:
+  if stable_from=='alpha23':
+   blob=run('git','archive','f27be6eb2b0add82c4dc46f5fae35999225057f2',cwd=R).stdout
+   with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
+   run('sh','scripts/build.sh',cwd=source)
+   oldpkg=source/'dist'/f'nightfall-relay-{v0}.tar.gz'
+   assert fh(oldpkg)=='db7335b5df5d8ee97a9c75348d252d67a791674f81373a709faea3d060781453'
+  elif stable_from=='alpha25':
+   oldpkg=R/'tests/fixtures/nightfall-relay-0.1.0-alpha25.tar.gz'
+   assert fh(oldpkg)=='ae82295de095fb215ce49189451611e6989a81846bd68ec24762e3047a7be65c'
+  else:
+   raise AssertionError('alpha24 has no exact archive: do not substitute a modified predecessor')
+  assert (R/'upgrade'/f'{v0}.sha256').is_file()
+ elif variant:
   oldpkg=R/'tests/fixtures'/f'nightfall-relay-{v0}-{variant}.tar.gz'
   assert fh(oldpkg)=={'owner':'99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed','other':'56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a'}[variant]
  else:
@@ -43,14 +60,53 @@ with tempfile.TemporaryDirectory() as td:
   run('sh','scripts/build.sh',cwd=source)
   oldpkg=source/'dist'/f'nightfall-relay-{v0}.tar.gz'
   assert fh(oldpkg)==('5511df8acae0f05af404cf488ab6de06536b9899eba4104e5766c274ffefe727' if previous else '415733b29799ac3b19d7780837a76a7ddf1dba48aba1e675877ef2ab9a352f73')
+ # Stable migrations additionally model the service lifecycle. Transport is
+ # isolated, and never executes real rc.common, LED sysfs or a real reboot.
+ service=t/'service.json'
+ if stable_from:
+  service.write_text(json.dumps({'history':{},'leds':{},'names':{},'calls':[]}))
+  sh(root/'.relay-test-service','''#!/usr/bin/env python3
+import sys,json,pathlib
+state=pathlib.Path(%r);hist=pathlib.Path(%r)
+s=json.loads(state.read_text())
+kind,cmd=sys.argv[1:]
+s['calls'].append(kind+':'+cmd)
+rc=0
+if kind in ('history','leds','names'):
+ d=s[kind]
+ if cmd in ('enabled','running','registered'):
+  rc=0 if d.get(cmd,False) else 1
+ elif cmd=='enable':d['enabled']=True
+ elif cmd=='disable':d['enabled']=False
+ elif cmd=='start':
+  if d.get('running'):raise SystemExit(99)
+  d['running']=d['registered']=True
+  if kind=='history':
+   hist.mkdir(mode=0o700,parents=True,exist_ok=True)
+ elif cmd=='stop':d['running']=d['registered']=False
+ elif cmd in ('restore','clear'):pass
+ else:raise SystemExit(99)
+elif kind=='update' and cmd=='registered':rc=1
+elif (kind,cmd)!=('rpcd','restart'):raise SystemExit(99)
+state.write_text(json.dumps(s));raise SystemExit(rc)
+''' % (str(service),str(root/'tmp/nightfall-relay-history')))
+ def service_intact():
+  if not stable_from:return True
+  actual=json.loads(service.read_text())
+  return all(actual[k]=={'enabled':True,'running':True,'registered':True} for k in ('history','leds','names')) and actual['calls'].count('history:start')==1 and 'history:stop' not in actual['calls']
  run('tar','-xzf',oldpkg,'-C',t);p=t/f'nightfall-relay-{v0}'
  run('sh',p/'install.sh','install',env=rootenv)
+ if stable_from:
+  state=json.loads(service.read_text())
+  assert state['history']=={'enabled':True,'running':True,'registered':True}
+  for k in ('leds','names'):state[k]={'enabled':True,'running':True,'registered':True}
+  service.write_text(json.dumps(state));assert service_intact()
  for k in ['network','dhcp','wireless']:(root/'etc/config'/k).write_text('must stay unchanged\n')
- night=root/'etc/nightfall-relay-leds.conf';night.write_text('23 7\n')
+ night=root/'etc/nightfall-relay-leds.conf';night_schedule='21 7\n' if stable_from=='alpha25' else '23 7\n';night.write_text(night_schedule)
  owner_config={root/'etc'/n:'synthetic private '+n for n in ('nightfall-relay-names.json','nightfall-relay-names-sync.json','nightfall-relay-names-sync.ca')}
  for file,value in owner_config.items():file.write_text(value);file.chmod(0o600)
  def owner_intact():return all(file.read_text()==value and file.stat().st_mode&0o777==0o600 for file,value in owner_config.items())
- hist=root/'tmp/nightfall-relay-history/samples.tsv';hist.parent.mkdir(mode=0o700);hist.write_text('keep history\n')
+ hist=root/'tmp/nightfall-relay-history/samples.tsv';hist.parent.mkdir(mode=0o700,exist_ok=True);hist.write_text('keep history\n')
  # The new write method accepts only one exact object, canonical string
  # hours and optional verified session field; malformed input cannot reach shell.
  led_parser=root/'usr/share/nightfall-relay/update.uc'
@@ -61,10 +117,10 @@ with tempfile.TemporaryDirectory() as td:
  # Candidate TAR uses the current exact upgrade manifests. Sign only a temporary
  # fixture copy with fresh test keys; production trust is unchanged.
  future=t/'next';future.mkdir()
- if variant:
+ if variant or stable_from:
   shutil.copytree(R,future,dirs_exist_ok=True,ignore=shutil.ignore_patterns('.git','dist','__pycache__'))
   (future/'VERSION').write_text(v1+'\n');(future/'payload/usr/share/nightfall-relay/VERSION').write_text(v1+'\n')
-  assert (future/'upgrade'/f'{v0}-{variant}.sha256').is_file()
+  assert (future/'upgrade'/(f'{v0}-{variant}.sha256' if variant else f'{v0}.sha256')).is_file()
  else:
   blob=run('git','archive','9031941',cwd=R).stdout
   with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(future,filter='data')
@@ -158,12 +214,25 @@ else:raise SystemExit(4)
  resetmeta();(app/'VERSION').write_text('0.1.0\n');assert recheck()['state']=='current';(app/'VERSION').write_text(v0+'\n')
  # Local rollback after a normal install failure: unchanged original files and version.
  assert recheck()['state']=='available'
+ if stable_from:
+  before_rollback={str(x.relative_to(root)):(x.read_bytes(),x.stat().st_mode&0o777) for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
  real_mv=shutil.which('mv');mark=t/'fail-move';mark.touch()
  sh(b/'mv','#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ -f '+quote(str(mark))+' ];then rm '+quote(str(mark))+';exit 1;fi;;esac\nexec '+quote(real_mv)+' "$@"\n')
  assert rpc_call('install',install)['accepted'];assert status()['state']=='installing';assert job(False)['error']=='install_failed'
  for leaf in (p/'payload').rglob('*'):
   if leaf.is_file():assert (root/leaf.relative_to(p/'payload')).read_bytes()==leaf.read_bytes(),leaf
+ if stable_from:
+  after_rollback={str(x.relative_to(root)):(x.read_bytes(),x.stat().st_mode&0o777) for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
+  assert after_rollback==before_rollback and owner_intact() and service_intact(),'install rollback must restore bytes, modes and absence of new files'
  (b/'mv').unlink();assert recheck()['state']=='available'
+ if stable_from:
+  css=root/'www/luci-static/nightfall-relay/dashboard.css';old=css.read_bytes()
+  css.write_bytes(old+b'/* fixture local edit */')
+  def owned_state():
+   return {str(x.relative_to(root)):(x.read_bytes(),x.stat().st_mode&0o777) for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
+  edited=owned_state();assert rpc_call('install',install)['accepted'];assert job(False)['error']=='install_failed'
+  assert owned_state()==edited and owner_intact() and service_intact(), 'modified predecessor must be refused without owned-state mutation'
+  css.write_bytes(old);assert recheck()['state']=='available'
  if variant:
   # Officially signed candidate does not authorize replacing an edited or mixed
   # installed alpha18 build. Verify the whole old payload, including the edit.
@@ -176,7 +245,7 @@ else:raise SystemExit(4)
    saved={f.relative_to(p/'payload'):(root/f.relative_to(p/'payload')).read_bytes() for f in (p/'payload').rglob('*') if f.is_file()}
    assert rpc_call('install',install)['accepted'];assert job(False)['error']=='install_failed'
    assert all((root/f).read_bytes()==data for f,data in saved.items())
-   assert hist.read_text()=='keep history\n' and night.read_text()=='23 7\n' and key.read_bytes()==pub.read_bytes()
+   assert hist.read_text()=='keep history\n' and night.read_text()==night_schedule and key.read_bytes()==pub.read_bytes()
    assert recheck()['state']=='available'
   target.write_bytes(old)
  assert rpc_call('install',install)['accepted'];assert rpc_call('install',install)['error']=='busy';s=job();assert s['state']=='success' and s['current']==v1,s
@@ -184,8 +253,11 @@ else:raise SystemExit(4)
  for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
  assert key.read_bytes()==pub.read_bytes()
  assert not (root/'etc/rc.d/S95nightfall-relay-update-job').exists();assert not list(ud.glob('.work.*'))
- assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n' and owner_intact()
- if not previous and not variant:
+ assert night.read_text()==night_schedule and hist.read_text()=='keep history\n' and owner_intact() and service_intact()
+ if stable_from:
+  reload_worker();assert recheck()['state']=='current';assert rpc_call('install',install)['error']=='offer_changed'
+  print(f'PASS signed exact {v0}→{v1}: fixture production-style OTA, edited refusal, injected atomic rename rollback, schedule/pair/history/key+services preservation, stable equality refusal',flush=True)
+ if not previous and not variant and not stable_from:
   # The same router just installed the exact alpha17 runtime. Reload the installed
   # worker/RPC exactly as LuCI does and deliver a newly signed alpha19 candidate.
   for v1 in ('0.1.0-alpha19','0.1.0-alpha20','0.1.0-alpha21',target):
@@ -219,7 +291,7 @@ else:raise SystemExit(4)
    shutil.rmtree(meta);run(sys.executable,R/'scripts/prepare-update.py','--archive',archive,'--notes',notes,'--secret-key',priv,'--public-key',pub,'--out',meta,env=env)
    install={'version':v1,'sha256':expected};assert recheck()['state']=='available'
    if v1==target:
-    # Force a rename failure on the final alpha21→alpha23 step. All old owned
+    # Force a rename failure on the final transition from alpha21. All old owned
     # paths, private files and RAM history must still have their original bytes.
     prior={str(x.relative_to(root)):x.read_bytes() for x in root.rglob('*') if x.is_file() and not str(x.relative_to(root)).startswith('tmp/nightfall-relay-update/')}
     mark.touch();sh(b/'mv','#!/bin/sh\ncase "$2" in */usr/share/nightfall-relay/VERSION) if [ -f '+quote(str(mark))+' ];then rm '+quote(str(mark))+';exit 1;fi;;esac\nexec '+quote(real_mv)+' "$@"\n')
@@ -228,7 +300,7 @@ else:raise SystemExit(4)
     (b/'mv').unlink();assert recheck()['state']=='available'
    assert rpc_call('install',install)['accepted'];s=job();assert s['state']=='success' and s['current']==v1,s
    assert (app/'VERSION').read_text()==v1+'\n' and key.read_bytes()==pub.read_bytes()
-   assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n' and owner_intact()
+   assert night.read_text()==night_schedule and hist.read_text()=='keep history\n' and owner_intact()
    for k in ['network','dhcp','wireless']:assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
   print(f'PASS signed alpha16→alpha17→alpha19→alpha20→alpha21→{target} on the same fixture router')
   # Exact alpha22 variants (never fabricate a version from a different payload).
@@ -241,6 +313,11 @@ else:raise SystemExit(4)
    assert fh(original/'dist/nightfall-relay-0.1.0-alpha22.tar.gz')==sha
    old22.append((variant22,original/'payload'))
   for (variant22,payload22),(other,otherpayload) in (old22,old22[::-1]):
+   current_payload=future/'payload'
+   if current_payload.exists():
+    for leaf in current_payload.rglob('*'):
+     if leaf.is_file() and not (payload22/leaf.relative_to(current_payload)).exists():
+      (root/leaf.relative_to(current_payload)).unlink(missing_ok=True)
    for leaf in payload22.rglob('*'):
     if leaf.is_file():shutil.copy2(leaf,root/leaf.relative_to(payload22))
    reload_worker()
@@ -263,7 +340,7 @@ else:raise SystemExit(4)
    (b/'mv').unlink();assert recheck()['state']=='available'
    assert rpc_call('install',install)['accepted'];assert job()['state']=='success'
    assert (app/'VERSION').read_text()==target+'\n' and key.read_bytes()==pub.read_bytes()
-   assert night.read_text()=='23 7\n' and hist.read_text()=='keep history\n' and owner_intact()
+   assert night.read_text()==night_schedule and hist.read_text()=='keep history\n' and owner_intact()
    for k in ('network','dhcp','wireless'):assert (root/'etc/config'/k).read_text()=='must stay unchanged\n'
    reload_worker();assert recheck()['state']=='current';assert rpc_call('install',install)['error']=='offer_changed'
    print('PASS signed alpha22 '+variant22+'→'+target+': exact predecessor, modified/mixed refusal, rollback, equality refusal',flush=True)

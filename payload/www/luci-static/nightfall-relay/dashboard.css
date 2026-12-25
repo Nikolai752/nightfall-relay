@@ -706,3 +706,47 @@ html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:h
 .nr .nr-map-journal>.nr-event-stats{flex:none;min-width:0;margin-block-start:auto}
 @media(max-width:850px){.nr .nr-map-journal>.nr-journal-content{margin-block-end:10px}.nr .nr-map-journal>.nr-event-stats{margin-block-start:0}}
 @media(max-width:650px){.nr .nr-map-journal>.nr-journal-help>summary{inset-block-start:15px;inset-inline-end:13px}.nr .nr-map-journal>.nr-journal-help[open]>p{inset-block-start:65px;inset-inline:10px}}
+
+/* alpha24: compact device profile, status badges, live trends */
+.nr .nr-level{margin-left:auto;font-size:10px;white-space:nowrap}
+.nr .nr-chip.bad{color:#b42335;background:#fde3e6;border-color:#f5b8c0}
+.nr[data-theme=dark] .nr-chip.bad{color:#ffb4bd;background:#4a1d26;border-color:#7a2f3d}
+.nr .nr-metric .nr-metric-head{flex-wrap:wrap;row-gap:4px}
+.nr .nr-metric .nr-value{font-variant-numeric:tabular-nums}
+.nr .nr-trend{color:var(--metric);margin-top:auto;min-width:0}
+.nr .nr-trend svg{display:block;width:100%;height:30px}
+.nr .nr-trend p{margin:3px 0 0;font-size:10px}
+.nr .nr-metric-wide{grid-column:1/-1;min-height:0}
+.nr .nr-metric .nr-csv{align-self:flex-start;margin-top:4px;min-height:36px;font-size:12px}
+.nr .nr-section-dialog .nr-metrics{gap:10px}
+.nr .nr-section-dialog .nr-metric{min-height:0}
+.nr .nr-section-dialog .nr-identity{padding:18px;gap:12px}
+.nr .nr-section-dialog .nr-brandmark{width:58px;height:58px;border-radius:14px}
+.nr .nr-section-dialog .nr-brandmark .nr-icon{width:36px;height:36px}
+.nr .nr-section-dialog .nr-identity h2{font-size:27px}
+@media(min-width:560px){.nr .nr-section-dialog .nr-id-details{grid-template-columns:minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,.8fr)}.nr .nr-section-dialog .nr-kernel{grid-column:auto}}
+
+/* alpha25: readable map captions, signal colour, calm empty journal, even lower rows */
+.nr .nr-map-node .nr-min{font-size:12px}
+.nr .nr-map-box small,.nr .nr-map-box .nr-map-more,.nr .nr-map-box .nr-band-rate-key{font-size:11px}
+.nr .nr-quick-grid dd.nr-signal.good .nr-num{color:#137a4b}.nr .nr-quick-grid dd.nr-signal.fair .nr-num{color:#96590a}.nr .nr-quick-grid dd.nr-signal.weak .nr-num{color:#b42335}
+.nr[data-theme=dark] .nr-quick-grid dd.nr-signal.good .nr-num{color:#6fdc9f}.nr[data-theme=dark] .nr-quick-grid dd.nr-signal.fair .nr-num{color:#ffc46b}.nr[data-theme=dark] .nr-quick-grid dd.nr-signal.weak .nr-num{color:#ff9aa6}
+.nr .nr-journal{display:flex;flex-direction:column}
+.nr .nr-journal-content{flex:1;display:flex;flex-direction:column}
+.nr .nr-journal-content>.nr-note{margin:auto;padding:22px 12px;text-align:center}
+.nr .nr-journal-content>.nr-note::before{content:"\2713";display:grid;place-items:center;width:42px;height:42px;margin:0 auto 10px;border-radius:50%;border:1px solid var(--edge);background:var(--alt);font-size:20px}
+.nr .nr-card.nr-secondary>summary{min-height:44px;display:flex;align-items:center;gap:10px}
+.nr .nr-card.nr-secondary>summary>:first-child{flex:1;min-width:0}
+.nr .nr-card.nr-secondary>summary .nr-heading{margin:0;align-items:center}
+.nr .nr-card.nr-secondary:not([open]){padding-top:9px;padding-bottom:9px}
+
+/* Hourly service observations and local user controls. */
+.nr-hour-resources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.8rem;margin-block:.6rem}
+.nr-hour-resource,.nr-quality-hour,.nr-type-control,.nr-reboot-dialog .nr-dialog-frame{display:grid;gap:.45rem}
+.nr-hour-resource svg{width:100%;height:2.8rem;display:block;color:var(--nr-blue,#4489da)}
+.nr-quality-hour,.nr-channel-advice,.nr-type-choice,.nr-reboot-control{margin-block:.75rem}
+.nr-quality-hour{grid-template-columns:1fr auto;align-items:center}.nr-quality-hour p{grid-column:1/-1}
+.nr-weak-client{display:block;color:var(--nr-warn,#b35d0b);font-size:.77rem;line-height:1.15}
+.nr-type-control{max-width:22rem}.nr-type-choice[hidden],.nr-reboot[hidden]{display:none!important}
+.nr-reboot-dialog{width:min(28rem, calc(100vw - 2rem));max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem)}
+.nr-reboot-dialog .nr-dialog-frame{padding:1.2rem}.nr-journal .nr-event.thermal_hot .nr-event-dot{background:#e68739}

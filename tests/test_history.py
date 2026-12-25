@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as td:
   args+=['-f',str(A),'/dev/null']
   return subprocess.run(args,env=env,capture_output=True,text=True)
  def sample(t=100):
-  r=call('sample',epoch=E+t,mono=t);assert r.returncode==0,r.stderr
+  r=call('sample',epoch=E+t,mono=t,resource=0);assert r.returncode==0,r.stderr
   a=r.stdout.strip().split('|');assert len(a)==19,a;return a
  def merge(a,first=0,rc=0):
   raw.write_text('|'.join(a)+'\n');r=call('merge',old=old if old.exists() else '',raw=raw,first=first)

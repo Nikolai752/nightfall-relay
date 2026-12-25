@@ -1,0 +1,10 @@
+{
+  "luci-app-nightfall-relay-reboot": {
+    "description": "Allow an explicit request to reboot this device through native OpenWrt procd",
+    "write": {
+      "ubus": {
+        "system": [ "reboot" ]
+      }
+    }
+  }
+}

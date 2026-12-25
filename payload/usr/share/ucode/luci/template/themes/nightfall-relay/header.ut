@@ -1,1 +1,4 @@
 {% include('themes/bootstrap/header'); %}
+
+{# Relay home-screen metadata, native Bootstrap layout and authentication stay unchanged. #}
+<script defer src="/luci-static/nightfall-relay/pwa.js?v=1"></script>

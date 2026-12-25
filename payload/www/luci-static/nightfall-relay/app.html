@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" class="nr-pwa-launcher">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0067c0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nightfall Relay">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Nightfall Relay</title>
+<link rel="manifest" href="manifest.json?v=1">
+<link rel="icon" href="logo_48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="relay_180.png?v=1">
+<link rel="stylesheet" href="pwa.css?v=1">
+<script defer src="pwa.js?v=1"></script>
+</head>
+<body>
+<main class="nr-pwa-card">
+  <img src="relay_192.png?v=1" alt="" width="72" height="72">
+  <p class="nr-pwa-brand">Nightfall Relay</p>
+  <section id="nr-app-ru" lang="ru">
+    <h1>Панель на телефоне</h1>
+    <p>Открывайте ретранслятор с главного экрана в отдельном окне, как обычное приложение.</p>
+    <ol><li><b>iPhone:</b> откройте эту страницу в Safari, нажмите «Поделиться» → «На экран Домой». Если есть настройка «Открывать как веб-приложение», включите её.</li><li><b>Android:</b> откройте меню браузера → «Установить приложение» или «Добавить на главный экран», если доступно.</li></ol>
+    <button class="nr-pwa-action" id="nr-install-ru" type="button" hidden>Установить приложение</button>
+    <a class="nr-pwa-action" href="/cgi-bin/luci/admin/status/nightfall-relay">Открыть Nightfall Relay</a>
+    <p class="nr-pwa-note">Вход и выход — через обычный LuCI. Нужен доступ к своей сети. Для полноценной установки браузер может потребовать доверенный HTTPS; без него доступность зависит от браузера. Автономного режима нет.</p>
+  </section>
+  <section id="nr-app-en" lang="en" hidden>
+    <h1>Your router on your phone</h1>
+    <p>Open the repeater from your home screen in a separate window, like an app.</p>
+    <ol><li><b>iPhone:</b> open this page in Safari, tap Share → Add to Home Screen. Enable Open as Web App if offered.</li><li><b>Android:</b> open your browser menu → Install app or Add to Home screen, if available.</li></ol>
+    <button class="nr-pwa-action" id="nr-install-en" type="button" hidden>Install app</button>
+    <a class="nr-pwa-action" href="/cgi-bin/luci/admin/status/nightfall-relay">Open Nightfall Relay</a>
+    <p class="nr-pwa-note">Use the regular LuCI login and logout. Your local network must be reachable. Installation may require trusted HTTPS, depending on your browser. This app does not work offline.</p>
+  </section>
+</main>
+</body>
+</html>

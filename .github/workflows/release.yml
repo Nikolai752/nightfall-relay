@@ -1,7 +1,7 @@
-name: Relay prerelease
+name: Relay release
 on:
   push:
-    tags: ['v*-alpha*']
+    tags: ['v*-alpha*', 'v0.1.0']
 permissions:
   contents: read
 concurrency:
@@ -33,19 +33,28 @@ jobs:
           set -eu
           v=$(cat VERSION)
           test "$GITHUB_REF_NAME" = "v$v"
-          printf '%s\n' "$v" | grep -Eq '^0\.1\.0-alpha[1-9][0-9]*$'
+          printf '%s\n' "$v" | grep -Eq '^0\.1\.0(-alpha[1-9][0-9]{0,4})?$'
           test "$(cat payload/usr/share/nightfall-relay/VERSION)" = "$v"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd dist
-          sha256sum -c "nightfall-relay-$v.tar.gz.sha256"
-          test "$(find . -type f | wc -l)" = 2
+          archive="nightfall-relay-$v.tar.gz"
+          test -f "$archive"
+          test ! -L "$archive"
+          test -f "$archive.sha256"
+          test ! -L "$archive.sha256"
+          test "$(sha256sum "$archive")" = "$(cat "$archive.sha256")"
+          test "$(find . -mindepth 1 | wc -l)" = 2
       - name: Prepare release notes
         run: |
           v=$(cat VERSION)
           awk -v v="$v" 'index($0,"## " v " ")==1{found=1;next} found&&/^## /{exit} found{print}' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           test -s "$RUNNER_TEMP/release-notes.md"
-          printf '\nТестовый prerelease для RE3000; не прошивка. Поддерживаемый TAR. Перед установкой проверяйте SHA-256.\n' >> "$RUNNER_TEMP/release-notes.md"
-      - name: Sign only if a trusted public anchor is committed
+          case "$v" in
+            *-alpha*) label='Тестовый prerelease' ;;
+            *) label='Стабильный подписанный выпуск' ;;
+          esac
+          printf '\n%s Nightfall Relay для RE3000; не прошивка. Поддерживаемый TAR. Перед установкой проверяйте SHA-256 и подпись (для подписанных выпусков).\n' "$label" >> "$RUNNER_TEMP/release-notes.md"
+      - name: Sign against committed trust anchor (mandatory for stable)
         env:
           RELAY_SIGNING_KEY_B64: ${{ secrets.RELAY_SIGNING_KEY_B64 }}
         run: |
@@ -53,11 +62,19 @@ jobs:
           # Never run this job on a PR or fork. Secret is scoped to this step.
           # An unsigned first prerelease is useful for manual SSH testing;
           # a partly configured signing channel must fail closed.
-          if [ ! -f release-key.pub ] && [ -z "$RELAY_SIGNING_KEY_B64" ]; then
+          v=$(cat VERSION)
+          if [ ! -e release-key.pub ] && [ ! -L release-key.pub ] && [ -z "$RELAY_SIGNING_KEY_B64" ]; then
+            case "$v" in
+              *-alpha*) ;;
+              *) echo 'Stable release requires both signing key and committed public anchor.' >&2; exit 1 ;;
+            esac
             echo "No production signing key; this prerelease uses manual TAR/SHA only."
             exit 0
           fi
-          test -f release-key.pub && test -n "$RELAY_SIGNING_KEY_B64"
+          if ! { [ -f release-key.pub ] && [ ! -L release-key.pub ] && [ -n "$RELAY_SIGNING_KEY_B64" ]; }; then
+            echo 'Signing configuration incomplete; refusing publication.' >&2
+            exit 1
+          fi
           sh scripts/fetch-openwrt-test-root.sh "$RUNNER_TEMP/relay-native"
           native="$RUNNER_TEMP/relay-native/rootfs"
           bindir=$(mktemp -d)
@@ -72,30 +89,75 @@ jobs:
           EOF
           chmod 700 "$bindir/usign"
           export PATH="$bindir:$PATH"
-          v=$(cat VERSION)
           # Asset and manifest are detached signatures of exact verified bytes.
           usign -S -m "dist/nightfall-relay-$v.tar.gz" -s "$keydir/private.sec" -x "dist/nightfall-relay-$v.tar.gz.sig"
           usign -V -m "dist/nightfall-relay-$v.tar.gz" -p release-key.pub -x "dist/nightfall-relay-$v.tar.gz.sig"
-          printf '%s\n' 'Проверяемый тестовый выпуск Nightfall Relay. Подробный перечень изменений в CHANGELOG.md.' > "$keydir/notes.txt"
+          case "$v" in
+            *-alpha*) label='Проверяемый тестовый выпуск' ;;
+            *) label='Стабильный подписанный выпуск' ;;
+          esac
+          printf '%s\n' "$label Nightfall Relay. Подробный перечень изменений в CHANGELOG.md." > "$keydir/notes.txt"
           python3 scripts/prepare-update.py --archive "dist/nightfall-relay-$v.tar.gz" --notes "$keydir/notes.txt" --secret-key "$keydir/private.sec" --public-key release-key.pub --out "$keydir/metadata"
           cp "$keydir/metadata/latest.json" "$keydir/metadata/latest.json.sig" dist/
           cp release-key.pub dist/
-      - name: Publish new prerelease without replacing an existing release
+      - name: Publish immutable release assets without replacing existing release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          v=$(cat VERSION)
           tag="$GITHUB_REF_NAME"
+          test "$tag" = "v$v"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s\n' "$v" | grep -Eq '^0\.1\.0(-alpha[1-9][0-9]{0,4})?$'
+          archive="dist/nightfall-relay-$v.tar.gz"
+          test "$(sha256sum "$archive" | cut -d ' ' -f 1)  ${archive##*/}" = "$(cat "$archive.sha256")"
+          set -- "$archive" "$archive.sha256"
+          case "$v" in
+            *-alpha*) pre=true; latest=false ;;
+            *) pre=false; latest=true ;;
+          esac
+          # Stable always requires the complete signed asset set. An unsigned
+          # manual alpha release is allowed only if both signing inputs absent.
+          if [ "$pre" = false ] || [ -e release-key.pub ] || [ -L release-key.pub ] || [ -e "$archive.sig" ] || [ -e dist/latest.json ] || [ -e dist/latest.json.sig ] || [ -e dist/release-key.pub ]; then
+            cmp release-key.pub dist/release-key.pub
+            set -- "$@" "$archive.sig" dist/latest.json dist/latest.json.sig dist/release-key.pub
+          fi
+          for f in "$@"; do
+            test -f "$f"
+            test ! -L "$f"
+            test -s "$f"
+          done
+          test "$(find dist -mindepth 1 | wc -l)" = "$#"
+          # A ref can theoretically be moved while CI runs. Resolve both light-
+          # weight and annotated tags against the tested commit, then check it
+          # again immediately before exposing the verified draft release.
+          verify_remote_tag() {
+            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha')
+            for i in 1 2 3 4 5; do
+              kind=${obj%% *}; sha=${obj#* }
+              printf '%s\n' "$sha" | grep -Eq '^[0-9a-f]{40}$'
+              if [ "$kind" = commit ]; then test "$sha" = "$GITHUB_SHA"; return; fi
+              test "$kind" = tag
+              obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq '.object.type + " " + .object.sha')
+            done
+            echo 'Tag did not resolve to a commit.' >&2
+            return 1
+          }
+          verify_remote_tag
           # The tag must already exist and pass CI. Never use --clobber.
-          if gh release view "$tag" >/dev/null 2>&1; then
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Refusing to overwrite an existing release.' >&2
             exit 1
           fi
-          gh release create "$tag" dist/* --verify-tag --draft --prerelease --title "Nightfall Relay $tag" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" "$@" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease="$pre" --latest=false --title "Nightfall Relay $tag" --notes-file "$RUNNER_TEMP/release-notes.md"
           review=$(mktemp -d)
-          gh release download "$tag" --dir "$review"
-          for f in dist/*; do cmp "$f" "$review/${f##*/}"; done
-          gh release edit "$tag" --draft=false --prerelease
+          trap 'rm -rf "$review"' EXIT
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$review"
+          for f in "$@"; do cmp "$f" "$review/${f##*/}"; done
+          test "$(find "$review" -mindepth 1 | wc -l)" = "$#"
+          verify_remote_tag
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$pre" --latest="$latest"
           # Signed metadata remains an immutable release asset; only the owner
           # can activate the update channel by committing verified latest.json
           # and .sig to main/update after reviewing publication.

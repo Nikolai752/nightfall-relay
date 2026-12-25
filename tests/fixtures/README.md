@@ -13,3 +13,6 @@ The two exact owner-supplied alpha18 source-only archives share a release versio
 - alpha18-owner: 99865b72ab4d17bd0befa9649996f175438b82184f13ec69a49050a432000bed
 - alpha18-other: 56cdd7aaed555f3e1afa134dabe566109d26fcfbdf26bb5edce881fa3f1a5c9a
 - alpha17: 6058b9be2cea482795f1d87b265107e213c52339ac9091edd225e8ce87945d72, reconstructed from 9031941.
+
+- alpha23: db7335b5df5d8ee97a9c75348d252d67a791674f81373a709faea3d060781453, reconstructed from f27be6eb2b0add82c4dc46f5fae35999225057f2.
+- alpha25: ae82295de095fb215ce49189451611e6989a81846bd68ec24762e3047a7be65c, exact owner-provided source-only archive; contains only project payload/docs, full-file digests and the same public verification key as alpha23. No private machine/network state.
