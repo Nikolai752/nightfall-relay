@@ -1,19 +1,19 @@
-# Nightfall Relay 0.1.0 — English guide
+# Nightfall Relay 0.1.1 — English guide
 
 [Русский README](../README.md) · [简体中文指南](GUIDE.zh-CN.md) · [Phone app](PHONE.en.md) · [Changelog](../CHANGELOG.md) · [UI language](LOCALIZATION.md)
 
-Nightfall Relay is a lightweight native LuCI dashboard for an OpenWrt repeater/access point, not firmware or a replacement for the main Nightfall router theme. It monitors local WDS/AP links, clients, RSSI/PHY, LAN gateway latency and loss, passive radio survey, and system resources. The Windows 11 Fluent-style interface retains the owner's design, with separate detail windows, light/dark palettes, visible history gaps and animations driven only by fresh byte-counter deltas. Russian and English UI are available. The project is authored and maintained by **Nikolai752 (YaFokusnik)** with contributions from Codex (Apache-2.0). Previous gallery screenshots use synthetic alpha22 data, not a physical 0.1.0 device.
+Nightfall Relay is a lightweight native LuCI dashboard for an OpenWrt repeater/access point, not firmware or a replacement for the main Nightfall router theme. It monitors local WDS/AP links, clients, RSSI/PHY, LAN gateway latency and loss, passive radio survey, and system resources. The Windows 11 Fluent-style interface retains the owner's design, with separate detail windows, light/dark palettes, visible history gaps and animations driven only by fresh byte-counter deltas. Russian and English UI are available. The project is authored and maintained by **Nikolai752 (YaFokusnik)** with contributions from Codex (Apache-2.0). Previous gallery screenshots use synthetic alpha22 data, not a physical 0.1.1 device.
 
 ## Get started safely
 
 Use OpenWrt 25.12.x with ucode LuCI, root SSH, sufficient `/overlay` and RAM, existing `jsonfilter` and `iw` for wireless measurements. Minimum installer reserve is 512 KiB overlay; actual package/transaction checks still apply. `flock`, `usign`, `curl` with valid TLS CA and correct router time are needed for corresponding optional functions. Never install on the main WR router by mistake. Do not mix TAR and experimental APK formats. If upgrading firmware (sysupgrade), first make a private local OpenWrt backup; the app may require reinstallation.
 
-Once the **exact signed release [v0.1.0](https://github.com/Nikolai752/nightfall-relay/releases/tag/v0.1.0)** exists, download three assets: `nightfall-relay-0.1.0.tar.gz`, `.tar.gz.sig`, and `.tar.gz.sha256`. Publication and owner OTA activation are separate. Check the actual release and channel state rather than relying on a version label. For the official stable release, verify the detached signature with the previously independently pinned public key `/etc/nightfall-relay-update.pub`; an adjacent checksum or a key bundled in an unverified archive is not authentication. If the key is missing, establish it only after independent verification of the trusted owner's public key using [the trust procedure](UPDATES.md). Do not overwrite an existing pinned key or accept arbitrary keys. Never copy a private signing key to a router.
+From the **signed release [v0.1.1](https://github.com/Nikolai752/nightfall-relay/releases/tag/v0.1.1)**, download three assets: `nightfall-relay-0.1.1.tar.gz`, `.tar.gz.sig`, and `.tar.gz.sha256`. Publication and owner OTA activation are separate. Check the actual release and channel state rather than relying on a version label. For the official stable release, verify the detached signature with the previously independently pinned public key `/etc/nightfall-relay-update.pub`; an adjacent checksum or a key bundled in an unverified archive is not authentication. If the key is missing, establish it only after independent verification of the trusted owner's public key using [the trust procedure](UPDATES.md). Do not overwrite an existing pinned key or accept arbitrary keys. Never copy a private signing key to a router.
 
 Example Windows PowerShell, replacing the documentation-only address with your RE address:
 
 ```powershell
-scp -O .\nightfall-relay-0.1.0.tar.gz .\nightfall-relay-0.1.0.tar.gz.sig .\nightfall-relay-0.1.0.tar.gz.sha256 root@192.0.2.2:/tmp/
+scp -O .\nightfall-relay-0.1.1.tar.gz .\nightfall-relay-0.1.1.tar.gz.sig .\nightfall-relay-0.1.1.tar.gz.sha256 root@192.0.2.2:/tmp/
 ssh root@192.0.2.2
 ```
 
@@ -21,11 +21,11 @@ Compare the SSH host key independently when connecting. On the RE, in a fresh ex
 
 ```sh
 cd /tmp &&
-[ ! -e nightfall-relay-0.1.0 ] && [ ! -L nightfall-relay-0.1.0 ] &&
-usign -V -m nightfall-relay-0.1.0.tar.gz -x nightfall-relay-0.1.0.tar.gz.sig -p /etc/nightfall-relay-update.pub &&
-sha256sum -c nightfall-relay-0.1.0.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.0.tar.gz &&
-cd nightfall-relay-0.1.0
+[ ! -e nightfall-relay-0.1.1 ] && [ ! -L nightfall-relay-0.1.1 ] &&
+usign -V -m nightfall-relay-0.1.1.tar.gz -x nightfall-relay-0.1.1.tar.gz.sig -p /etc/nightfall-relay-update.pub &&
+sha256sum -c nightfall-relay-0.1.1.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.1.tar.gz &&
+cd nightfall-relay-0.1.1
 ```
 
 Stop if either verification fails. For a fresh install (or repair of the exact same version), run:
@@ -70,6 +70,10 @@ To stop/start the RAM sampler deliberately (choose one):
 /etc/init.d/nightfall-relay-history enable && /etc/init.d/nightfall-relay-history start
 ```
 
+In **Link history → Traffic**, the WDS collector uses two consecutive byte readings to calculate receive and transmit rates. It keeps up to an hour in RAM while LuCI is closed. Select 5, 15 or 60 minutes. Reboots, peer changes, counter resets and missing samples can leave gaps. Allow two samples after updating from 0.1.0.
+
+**LEDs** shows five driver readings and a countdown based on router time. Two white lights mean good signal. One means moderate signal. Solid red means weak signal and flashing red indicates a disconnected uplink. Night settings control signal, power, red outage warnings and supported LAN lights independently. The lamp test lights each supported indicator for two seconds. Network connectivity stays on.
+
 LED control is optional, normally disabled. It changes supported RE3000 indicators only, including optional green:lan dimming. Night mode uses router time; the red LED can blink for a confirmed WDS outage even at night. Use the dashboard lamp test while running. CLI demo requires the service to be stopped. Example:
 
 ```sh
@@ -106,6 +110,6 @@ Manual device names are saved on RE keyed by MAC, not IP. Confirmed upstream nam
 - **Resources:** CPU/memory labels use 70/90% and 75/90%; temperature states at 70/85°C. Hourly CPU and CPU/SoC temperature use the existing passive 30-second RAM sampler, up to 121 samples, 64 stations per snapshot and 768 KiB. No new history writes to flash/USB. Old 19-field samples, an initial/reset CPU count, non-matching or unavailable sensor and gaps are unknown. Heating/recovery events use ≥85/≤80°C hysteresis on comparable measurements. Live mini charts are separate and only collect while the page is open. Thresholds are informational, not hardware limits.
 - **Privacy:** link-history CSV contains numeric telemetry/time only, no MAC/IP/SSID/names; the report and screenshot modes are visual aids, not access controls. Verify any file/screenshot before publishing; raw RPC data and backups may contain private information. Gallery data is synthetic.
 - **Phone:** [install on iPhone or Android](PHONE.en.md). Local launcher/manifest/icons, normal LuCI authentication, no service worker, offline data or storing passwords by Relay. Local HTTP may give only a shortcut depending on platform; do not weaken TLS. Restart the web app after updates; an expired session requires normal login. No global theme required.
-- **Evidence:** [TESTING.md](../TESTING.md) describes real native OpenWrt fixture and Chromium/WebKit synthetic tests. Check CI at the exact release commit. Actual 0.1.0 installation, reboot/night LEDs, real iPhone, radio and sustained ARM load are not proved by synthetic tests.
+- **Evidence:** [TESTING.md](../TESTING.md) describes real native OpenWrt fixture and Chromium/WebKit synthetic tests. Check CI at the exact release commit. Actual 0.1.1 installation, reboot/night LEDs, real iPhone, radio and sustained ARM load are not proved by synthetic tests.
 
 [Full command reference](COMMANDS.md) · [Release history RU/EN/中文](../CHANGELOG.md) · [Support project](https://github.com/Nikolai752/nightfall-relay/issues) — redact private details.

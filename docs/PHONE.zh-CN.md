@@ -1,5 +1,7 @@
 # 在手机上使用 Nightfall Relay
 
+在 LuCI 中选择 NightfallRelay 主题后，登录窗口会跟随系统的浅色或深色模式。登录验证由 LuCI 处理。返回面板时会重新获取测量值。
+
 [Русский](PHONE.md) · [English](PHONE.en.md)
 
 Nightfall Relay 可以像主 Nightfall 主题一样，使用独立窗口和主屏幕图标。从面板底部选择手机 Web 应用链接，或在中继器上打开 `/luci-static/nightfall-relay/app.html`。该公开安装帮助页不提供网络遥测数据；无需启用 Relay 全局主题，标准 LuCI Bootstrap 也支持。

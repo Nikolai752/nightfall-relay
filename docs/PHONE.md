@@ -1,5 +1,7 @@
 # Nightfall Relay на телефоне
 
+Если в LuCI выбрана тема NightfallRelay, окно входа следует светлой или тёмной палитре системы. Имя пользователя и пароль проверяет LuCI. При возврате из фона панель запрашивает новые замеры.
+
 [English](PHONE.en.md) · [简体中文](PHONE.zh-CN.md)
 
 <p align="center"><img src="screenshots/stable-0.1.0/phone-app.png" alt="Страница установки Nightfall Relay 0.1.0 на главном экране телефона" width="270"><br><sub>Демонстрационная страница в Chromium, синтетические данные; системный диалог установки iOS/Android не изображён.</sub></p>

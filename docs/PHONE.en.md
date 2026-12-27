@@ -1,5 +1,7 @@
 # Nightfall Relay on your phone
 
+With NightfallRelay selected in LuCI, the sign-in dialog follows the system colour scheme. LuCI handles authentication. Returning to the dashboard refreshes its measurements.
+
 [Русский](PHONE.md) · [简体中文](PHONE.zh-CN.md)
 
 Open Nightfall Relay in a separate web-app window with its own icon, like the main Nightfall theme. Select **Phone web app** at the bottom of the dashboard, or open `/luci-static/nightfall-relay/app.html` on your repeater. This public installation helper contains no network telemetry. The optional global Relay theme is not required: the regular LuCI Bootstrap theme also works.

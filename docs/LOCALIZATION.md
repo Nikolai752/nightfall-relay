@@ -2,6 +2,8 @@
 
 ## English
 
+The 0.1.1 LED dialog and countdown use the dashboard language. Native login labels and authentication errors use the LuCI translation catalog. The Chinese guide documents the English UI.
+
 Relay's dashboard has Russian and English translations. Choose **English** or **Русский** in LuCI's language settings and reopen the dashboard. The locale is read from the native LuCI environment/document, not guessed from a client's MAC, network or device name. If no English locale is selected, Relay uses Russian. Units, decimal separators, dates, status/error messages, dialog labels, ARIA labels, and CSV headings/decimals follow the selected language. Device names, SSIDs, native LuCI pages, owner-supplied signed release notes, and other data from outside the dashboard are not automatically translated. The CSV keeps a semicolon delimiter and contains no client identities.
 
 For developers: authored interface strings are `relayT('Russian label', 'English label')` and locale-specific numbers/dates use `relayLocale`. Do not translate RPC methods, object names, state identifiers, data keys, DOM selectors, names, MACs or other data. The translation helper is synchronous and only selects one of two trusted source literals. No gettext files, packages, remote API, extra browser polling or flash writes are required. Edit the ordered source files in `src/ui/`, not the distribution asset. Run the assembler and these checks:
