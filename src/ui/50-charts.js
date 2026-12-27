@@ -26,17 +26,20 @@ function chart(suffix='main',client=false,link=false){
   const mode=sel.value,keys=mode==='signal'?['signal']:mode==='phy'?['rxPhy','txPhy']:mode==='traffic'?['rx','tx']:[mode], sig=mode==='signal', snrMode=mode==='snr',latency=mode==='latency',label=sig?relayT('дБм',"dBm"):snrMode?relayT('дБ',"dB"):latency?relayT('мс',"ms"):relayT('Мбит/с',"Mbit/s"), traffic=['traffic','rx','tx'].includes(mode);
   if(!userRange&&!range.disabled&&range.value==='60'&&!(saved&&saved.state==='ok'&&saved.samples.length))range.value='5';
   else if(!userRange&&!range.disabled&&saved&&saved.state==='ok'&&saved.samples.length)range.value='60';
-  sync();
+  const liveOnly=traffic&&!saved?.samples?.some(p=>p.id&&keys.some(k=>ok(p[k])));
+  if(liveOnly&&!range.disabled){largeChoice=range.value;range.value='5'}
+  if(!liveOnly&&range.disabled)range.value=largeChoice;
+  range.disabled=liveOnly;sync();
   if(timeline&&(timelineSaved!==saved||timelineRange!==range.value)){timelineSaved=saved;timelineRange=range.value;const minutes=Number(range.value),n=saved&&saved.state==='ok'?saved.now:null,points=n?saved.samples.filter(p=>p.epoch>=n-minutes*60&&p.epoch<=n):[],slots=new Map(),add=points.forEach(p=>{const k=Math.floor((n-p.epoch)/30);slots.set(k,slots.has(k)?null:p)}),cells=Array.from({length:minutes*2+1},(_,i)=>{const p=slots.get(minutes*2-i),key=p?.id&&ok(p.freq)?radioBand({mhz:p.freq}):'unknown';const item=el('span','nr-timeline-cell '+key.replace('.','-'));item.title=p?hhmm.format(p.epoch*1000)+' · '+(key==='unknown'?relayT('Нет замера',"No sample"):band(p.freq)):relayT('Нет замера',"No sample");return item});const transitions=[];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(a.id&&b.id&&ok(a.freq)&&ok(b.freq)&&radioBand({mhz:a.freq})!==radioBand({mhz:b.freq})&&b.epoch-a.epoch<=45&&b.reason==='normal')transitions.push(el('li','',hhmm.format(b.epoch*1000)+' · '+band(a.freq)+' → '+band(b.freq)))}timeline.replaceChildren(el('h3','',relayT('История подключений',"Connection history")),el('div','nr-timeline-scroll',el('div','nr-timeline-track',cells)),el('p','nr-min',minutes+relayT(' мин назад · Сейчас · Нет замера ≠ обрыв'," min ago · Now · Missing sample ≠ disconnect")),el('div','nr-timeline-keys',[chip(relayT('2,4 ГГц',"2.4 GHz"),''),chip(relayT('5 ГГц',"5 GHz"),''),chip(relayT('6 ГГц',"6 GHz"),''),chip(relayT('Нет замера',"No sample"),'')]),el('ul','nr-timeline-events',transitions.slice(-8).reverse()));}
-  const minutes=traffic?5:Number(range.value);span=minutes*60000;
-  const background=!traffic&&saved&&saved.state==='ok'&&saved.samples.length>0;
+  const minutes=Number(range.value);span=minutes*60000;
+  const background=!liveOnly&&saved&&saved.state==='ok'&&saved.samples.length>0;
   const latestLive=live[live.length-1],peer=latestLive&&latestLive.id;
   const usable=p=>!!p&&!!p.id&&keys.some(k=>ok(p[k]))&&(!latency||p.ping==='ok');
   const persisted=background&&!!freshHistory(saved)&&saved.samples.some(p=>usable(p)&&p.epoch*1000>=saved.now*1000-span&&(!peer||p.id===peer));
   // No stitching of router timestamps and browser timestamps. A 5-minute
   // live fallback is selected only when the current identity has no usable
   // background samples. Gateway/SNR and long periods remain RAM-only.
-  const backgroundOnly=!traffic&&(persisted||minutes>5||snrMode||latency);
+  const backgroundOnly=!liveOnly&&(traffic||persisted||minutes>5||snrMode||latency);
   now=backgroundOnly?(saved&&Number.isSafeInteger(saved.now)?saved.now*1000:0):(latestLive?latestLive.wall:0);
   history=backgroundOnly?(background?saved.samples.map(p=>({...p,wall:p.epoch*1000})).filter(p=>p.wall>=now-span):[]):live.filter(p=>p.wall>=now-span);
   if(latency)history=history.map(p=>p.ping==='ok'&&p.gateway&&ok(p.latency)?{...p,id:(p.id||'gateway')+'|'+p.gateway}:{...p,id:null,latency:null});
@@ -95,7 +98,7 @@ function chart(suffix='main',client=false,link=false){
  svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(e.key)||!history.length)return;e.preventDefault();
  let i=selected==null?history.length-1:history.findIndex(p=>p.wall===selected);if(e.key==='Home')i=0;else if(e.key==='End')i=history.length-1;else if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;
  selected=e.key==='Escape'?null:history[Math.max(0,Math.min(history.length-1,i))].wall;draw()});
- sel.onchange=()=>{const traffic=['traffic','rx','tx'].includes(sel.value);if(traffic&&!range.disabled){largeChoice=range.value;range.disabled=true;range.value='5'}else if(!traffic&&range.disabled)range.value=largeChoice;range.disabled=traffic;selected=null;hiddenCurves.clear();draw()};
+ sel.onchange=()=>{selected=null;hiddenCurves.clear();draw()};
  range.onchange=()=>{selected=null;draw()};if(timeline)body.append(timeline);draw();
  return {body,add(p){if(live.length&&p.wall<=live[live.length-1].wall)live.length=0;live.push(p);while(live.length>cap||p.wall-live[0].wall>300000)live.shift();draw()},history(h){saved=h;draw()}};
 }

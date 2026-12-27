@@ -63,15 +63,82 @@ function warnings(box){
 }
 function nightControl(change){
  const hours=Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')+':00']);
- const from=choose(relayT('Гасить светодиоды с',"Turn LEDs off from"),hours),to=choose(relayT('Гасить светодиоды до',"Turn LEDs off until"),hours),save=el('button','nr-control',relayT('Сохранить',"Save")),off=el('button','nr-control',relayT('Выключить ночной режим',"Disable night mode")),state=el('p','nr-note',relayT('Ночной режим: нет данных',"Night mode: no data")),result=el('p','nr-note','');
- from.value='23';to.value='7';save.type=off.type='button';result.setAttribute('role','status');
- let dirty=false,sending=false,allowed=false;function access(v){allowed=v===true;from.disabled=to.disabled=save.disabled=off.disabled=!allowed||sending}access(false);from.onchange=to.onchange=()=>{dirty=true};
- async function send(a,b){if(!allowed||sending)return;sending=true;access(allowed);let done=false;try{const r=await setLedNight(a,b);done=!!(r&&r.ok===true)}catch(_){}
-  result.textContent=done?relayT('Настройка сохранена.',"Settings saved."):relayT('Не удалось сохранить. Войдите в LuCI заново и повторите.',"Could not save. Sign in to LuCI again and retry.");if(done){dirty=false;change()}sending=false;access(allowed)}
- save.onclick=()=>{if(from.value===to.value){result.textContent=relayT('Начало и конец должны различаться.',"Start and end must differ.");return}send(from.value,to.value)};off.onclick=()=>send('off','');
- const routerClock=el('p','nr-min',relayT('Время роутера: —',"Router time: —"));const body=el('div','nr-night',[el('strong','',relayT('Ночной режим светодиодов',"LED night mode")),el('div','nr-line',[el('span','',relayT('с',"from")),from,el('span','',relayT('до',"to")),to,save,off]),state,routerClock,result]);
- return {body,access,update(v,b){const m=typeof v==='string'&&/^(\d{1,2}) (\d{1,2})$/.exec(v),n=nightSummary(v,b);state.textContent=n.enabled?relayT('Сейчас: гаснут с ',"Currently off from ")+m[1]+relayT(':00 до ',":00 to ")+m[2]+relayT(':00 по времени роутера.',":00, router time."):n.known?relayT('Сейчас: выключен.',"Currently disabled."):relayT('Ночной режим: не настроен / нет данных',"Night mode: not configured / no data");routerClock.textContent=relayT('Время роутера: ',"Router time: ")+n.time;
-  if(n.enabled&&m&&!dirty&&document.activeElement!==from&&document.activeElement!==to){from.value=String(+m[1]);to.value=String(+m[2])}}};
+ const from=choose(relayT('Гасить светодиоды с',"Turn LEDs off from"),hours),to=choose(relayT('Гасить светодиоды до',"Turn LEDs off until"),hours);
+ function button(label){const b=el('button','nr-control',label);b.type='button';return b}
+ const save=button(relayT('Сохранить',"Save")),off=button(relayT('Выключить ночной режим',"Disable night mode")),test=button(relayT('Проверить светодиоды',"Test LEDs"));
+ const state=el('p','nr-note'),result=el('p','nr-note'),routerClock=el('p','nr-min'),next=el('strong','nr-led-next'),hint=el('p','nr-min');
+ const lamps=el('div','nr-lamps'),bar=el('div','nr-led-bar'),pin=el('i');bar.append(pin);
+ const labels=[
+  ['Wi-Fi 2.4',relayT('Первая отметка сигнала',"First signal indicator"),'white'],
+  ['WPS',relayT('Вторая отметка сигнала',"Second signal indicator"),'white'],
+  ['Wi-Fi 5',relayT('Слабый сигнал или обрыв',"Weak signal or disconnection"),'red'],
+  [relayT('Питание',"Power"),relayT('Состояние устройства',"Device status"),'white'],
+  ['LAN',relayT('Проводное подключение',"Wired connection"),'green']
+ ];
+ const checks=[relayT('Гасить индикаторы сигнала',"Turn off signal LEDs"),relayT('Гасить индикатор питания',"Turn off power LED"),relayT('Мигать красным при обрыве связи ночью',"Flash red on disconnection at night"),relayT('Гасить индикатор LAN',"Turn off LAN LED")].map((label,i)=>{
+  const box=el('input');box.type='checkbox';box.checked=i!==3;
+  return {box,row:el('label','nr-led-choice',[box,el('span','',label),el('small')])}
+ });
+ const guide=el('details','nr-led-guide',[el('summary','',relayT('Что означают огни?',"What do the lights mean?")),
+  el('p','nr-note',relayT('Два белых — хороший сигнал (от −67 дБм). Один белый — средний (от −78 дБм). Красный — слабый. Мигающий красный — связь с роутером потеряна.',"Two white lights indicate good signal (from −67 dBm), one indicates moderate signal (from −78 dBm). Solid red means weak signal. Flashing red means the router link is down.")),
+  el('p','nr-note',relayT('При работе службы Relay лампа WPS показывает уровень сигнала. Учитываются до пяти замеров с запасом 2 дБ. Гаснут только лампы, Wi-Fi и LAN продолжают работать.',"Relay uses the WPS light for signal quality. It averages up to five samples with a 2 dB margin. Turning off lights leaves Wi-Fi and LAN running."))]);
+ const body=el('div','nr-night',[lamps,guide,el('div','nr-line',[test,hint]),el('div','nr-led-plan',[el('strong','',relayT('Ночной режим светодиодов',"LED night mode")),routerClock,next,bar,state]),
+  el('div','nr-line',[el('span','',relayT('с',"from")),from,el('span','',relayT('до',"to")),to]),
+  ...checks.map(c=>c.row),el('div','nr-line',[save,off]),result]);
+ from.value='23';to.value='7';result.setAttribute('role','status');
+ let dirty=false,sending=false,allowed=false,info=null,active=false,pending=false;
+ function access(v){
+  allowed=v===true;const locked=!allowed||sending;
+  from.disabled=to.disabled=save.disabled=off.disabled=locked;
+  test.disabled=locked||!active||!info||pending;
+  checks.forEach(({box,row},i)=>{
+   const supported=info&&(i===1?info[9]==='1':i===3?info[10]==='1':true);
+   box.disabled=locked||!supported;row.lastChild.textContent=supported?'':relayT('Недоступно',"Unavailable")
+  })
+ }
+ access(false);
+ from.onchange=to.onchange=()=>{dirty=true;result.textContent=''};
+ for(const {box} of checks)box.onchange=from.onchange;
+ async function send(a,b){
+  if(!allowed||sending)return;
+  const testing=a==='test';sending=true;access(allowed);let done=false;
+  try{
+   const flags=checks.map(c=>Number(c.box.checked)).join('');
+   const r=await (a==='off'||testing||!info?setLedNight(a,b):setLedOptions(a,b,flags));
+   done=r?.ok===true
+  }catch(_){}
+  result.textContent=testing?(done?relayT('Проверка запрошена. Наблюдайте за лампами на устройстве.',"Test requested. Watch the lights on the device."):relayT('Проверка недоступна. Проверьте службу светодиодов.',"Test unavailable. Check the LED service.")):done?relayT('Настройка сохранена.',"Settings saved."):relayT('Не удалось сохранить. Проверьте права и повторите.',"Could not save. Check permissions and retry.");
+  if(done){if(testing)pending=true;else dirty=false;change()}
+  sending=false;access(allowed)
+ }
+ save.onclick=()=>{if(from.value===to.value){result.textContent=relayT('Начало и конец должны различаться.',"Start and end must differ.");return}send(from.value,to.value)};
+ off.onclick=()=>send('off','');test.onclick=()=>send('test','');
+ return {body,access,update(v,b,detail,led){
+  const n=nightSummary(v,b),m=n.enabled?v.split(' ').map(Number):null;
+  info=typeof detail==='string'&&/^[01]{4}[01bx]{5}[01]{3}$/.test(detail)?detail:null;
+  active=Object.hasOwn(ledText,led);pending=info?.[11]==='1';
+  lamps.replaceChildren(...labels.map(([name,desc,color],i)=>{
+   const x=info?.[4+i],lit=x==='1'||x==='b';
+   return el('div','nr-lamp',[el('i',lit?color+(x==='b'?' pulse':''):''),el('div','',[el('strong','',name),el('p','nr-min',desc)]),el('span','',x==='b'?relayT('Мигает',"Flashing"):x==='1'?relayT('Горит',"On"):x==='0'?relayT('Погашен',"Off"):relayT('Нет данных',"No data"))])
+  }));
+  hint.textContent=!active?relayT('Нет данных службы Relay. Расписание применяется при её работе.',"Relay service unavailable. The schedule requires the service."):pending?relayT('Идёт проверка…',"Testing…"):relayT('По очереди, по 2 с. Затем вернётся обычный режим.',"Each supported LED lights for 2 s, then normal operation resumes.");
+  state.textContent=m?n.period+relayT(' · ежедневно'," · daily"):n.known?relayT('Сейчас: выключен.',"Currently disabled."):relayT('Ночной режим: не настроен / нет данных',"Night mode: not configured / no data");
+  routerClock.textContent=relayT('Время роутера: ',"Router time: ")+n.time;
+  bar.hidden=!m||n.time==='—';next.textContent='';
+  if(!bar.hidden){
+   const [a,z]=m,[hh,mm]=n.time.split(':').map(Number),now=hh*60+mm,duration=(z-a+24)%24;
+   const inside=(now-a*60+1440)%1440<duration*60,left=((inside?z:a)*60-now+1440)%1440;
+   next.textContent=(inside?relayT('До конца ночного режима ',"Night mode ends in "):relayT('До ночного режима ',"Night mode starts in "))+Math.floor(left/60)+relayT(' ч '," h ")+left%60+relayT(' мин'," min");
+   state.textContent+=' · '+duration+relayT(' ч'," h");
+   const lo=Math.min(a,z)*100/24,hi=Math.max(a,z)*100/24,night='var(--violet)',day='var(--blue-bg)',outer=a>z?night:day,inner=a>z?day:night;
+   bar.style.background='linear-gradient(90deg,'+outer+' '+lo+'%,'+inner+' '+lo+'% '+hi+'%,'+outer+' '+hi+'%)';pin.style.left=now/14.4+'%'
+  }
+  if(!dirty){
+   if(m&&document.activeElement!==from&&document.activeElement!==to){from.value=String(m[0]);to.value=String(m[1])}
+   if(info)checks.forEach(({box},i)=>box.checked=info[i]==='1')
+  }
+  access(allowed)
+ }};
 }
 // Native procd operation; LuCI supplies the authenticated session. Never send a command, address or retry.
 function rebootControl(canStart){

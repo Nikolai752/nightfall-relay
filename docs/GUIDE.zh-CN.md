@@ -70,7 +70,7 @@ ubus call nightfall.relay.update status '{}'
 /etc/init.d/nightfall-relay-history enable && /etc/init.d/nightfall-relay-history start
 ```
 
-LED 为可选服务，默认关闭；只管理指定的 RE3000 指示灯，不改变 green:lan。夜间模式依据路由器时间，确认 WDS 中断时夜间红灯仍可闪烁。只有服务停止时才能演示，更新过程中不要演示。示例：
+LED 为可选服务，默认关闭；只管理指定的 RE3000 指示灯，可选择在夜间关闭 green:lan。夜间模式依据路由器时间，确认 WDS 中断时夜间红灯仍可闪烁。服务运行时可在面板逐一测试指示灯。命令行演示须先停止服务，更新过程中不要演示。示例：
 
 ```sh
 /usr/libexec/nightfall-relay-leds status

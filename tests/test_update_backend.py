@@ -111,7 +111,7 @@ state.write_text(json.dumps(s));raise SystemExit(rc)
  # hours and optional verified session field; malformed input cannot reach shell.
  led_parser=root/'usr/share/nightfall-relay/update.uc'
  lp=t/'led-input.json'
- for raw,ok in [('{"from":"23","to":"7"}',True),('{"from":"off","to":""}',True),('{"ubus_rpc_session":"abcdef","to":"7","from":"23"}',True),('{"from":"23","to":"23"}',False),('{"from":"24","to":"7"}',False),('{"from":"23","to":"7","extra":true}',False),('{"from":23,"to":7}',False),('{"from":"off","to":"garbage"}',False),('{"from":"23","to":"7","from":"22"}',False)]:
+ for raw,ok in [('{"from":"21","to":"7","options":"1011"}',True),('{"from":"21","to":"7","options":"1112"}',False),('{"from":"test","to":""}',True),('{"from":"test","to":"7"}',False),('{"from":"23","to":"7"}',True),('{"from":"off","to":""}',True),('{"ubus_rpc_session":"abcdef","to":"7","from":"23"}',True),('{"from":"23","to":"23"}',False),('{"from":"24","to":"7"}',False),('{"from":"23","to":"7","extra":true}',False),('{"from":23,"to":7}',False),('{"from":"off","to":"garbage"}',False),('{"from":"23","to":"7","from":"22"}',False)]:
   lp.write_text(raw);z=sp.run(['ucode',led_parser,'ledinput',lp],env=env,capture_output=True)
   assert (z.returncode==0)==ok,(raw,z)
  # Candidate TAR uses the current exact upgrade manifests. Sign only a temporary

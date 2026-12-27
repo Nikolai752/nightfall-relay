@@ -55,14 +55,15 @@ else if(mode==='state' && length(ARGV)===7){
 else if(mode==='ledinput' && length(ARGV)===2){
  const d=readjson(ARGV[1]);if(type(d)!=='object'||type(d.from)!=='string'||type(d.to)!=='string')fail();
  let parts=[];for(let k in keys(d)){
-  if(k!=='from'&&k!=='to'&&k!=='ubus_rpc_session')fail();
+  if(k!=='from'&&k!=='to'&&k!=='options'&&k!=='ubus_rpc_session')fail();
   if(type(d[k])!=='string'||match(d[k],/[^A-Za-z0-9]/))fail();
   push(parts,sprintf('"%s":"%s"',k,d[k]));
  }
  if(replace(readfile(ARGV[1]),/[[:space:]]/g,'')!==('{'+join(',',parts)+'}'))fail();
  const h=x=>match(x,/^(0|[1-9]|1[0-9]|2[0-3])$/);
- if(d.from==='off'&&d.to==='')print('off\n');
- else if(h(d.from)&&h(d.to)&&d.from!==d.to)print(d.from+' '+d.to+'\n');else fail();
+ if('options' in d && !match(d.options,/^[01]{4}$/))fail();
+ if((d.from==='off'||d.from==='test')&&d.to===''&&!('options' in d))print(d.from+'\n');
+ else if(h(d.from)&&h(d.to)&&d.from!==d.to)print(d.from+' '+d.to+('options' in d?' '+d.options:'')+'\n');else fail();
 }
 else if(mode==='checkinput' && length(ARGV)===2){
  const d=readjson(ARGV[1]); if(type(d)!=='object')fail();

@@ -16,6 +16,7 @@ const listNames=rpc.declare({object:'nightfall.relay.names',method:'list',reject
 const saveName=rpc.declare({object:'nightfall.relay.names',method:'set',params:['mac','name'],reject:true});
 const readHistory=rpc.declare({object:'nightfall.relay',method:'history',reject:true});
 const readClientHistory=rpc.declare({object:'nightfall.relay',method:'clientHistory',params:['ifname','mac'],reject:true});
+const setLedOptions=rpc.declare({object:'nightfall.relay',method:'ledNight',params:['from','to','options'],reject:true});
 const setLedNight=rpc.declare({object:'nightfall.relay',method:'ledNight',params:['from','to'],reject:true});
 const historyInterval=30000, namesInterval=30000;
 const updateAccess=rpc.declare({object:'session',method:'access',params:['scope','object','function'],expect:{access:false}});

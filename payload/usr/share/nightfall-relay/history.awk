@@ -41,18 +41,20 @@ function baseDev(    c,l,a,d,p,nd,i){
  for(i=1;i<=nd;i++){d=devices[i];if(role[d]=="managed"&&four[d]=="on")survey(d)}
  if(!wfound)wstate="unknown";else if(wstate!="up")wstate=wunknown?"unknown":"down"
 }
-function wlink(d,    c,l,a,b,f,s,r,t,down,rc){wfound++
- c="iw dev "d" link 2>/dev/null";f=s=r=t="-"
+function wlink(d,    c,l,a,b,f,s,r,t,down,rc,rb,tb){wfound++
+ c="iw dev "d" link 2>/dev/null";f=s=r=t=rb=tb="-"
  while((c|getline l)>0){fields(l,a)
   if(a[1]=="Connected"&&a[2]=="to")b=mac(a[3])
   else if(a[1]=="Not"&&a[2]=="connected.")down=1
+  else if(a[1]=="RX:"&&a[3]=="bytes")rb=cnt(a[2])
+  else if(a[1]=="TX:"&&a[3]=="bytes")tb=cnt(a[2])
   else if(a[1]=="freq:")f=hz(a[2])
   else if(a[1]=="signal:")s=val(a[2],-127,0)
   else if(a[1]=="rx"&&a[2]=="bitrate:"&&a[4]=="MBit/s")r=val(a[3],0,100000)
   else if(a[1]=="tx"&&a[2]=="bitrate:"&&a[4]=="MBit/s")t=val(a[3],0,100000)
  }
  rc=close(c);if(rc!=0||!b&&!down){wunknown=1;return}
- if(b&&wstate!="up"){wstate="up";wif=d;wpeer=b;wphy=phy[d];wfreq=f;wsignal=s;wrx=r;wtx=t}
+ if(b&&wstate!="up"){wstate="up";wif=d;wpeer=b;wphy=phy[d];wfreq=f;wsignal=s;wrx=r;wtx=t;wbytes=rb "|" tb}
 }
 function stationAdd(d,m,s,r,t,sec,    record){
  if(!m)return
@@ -144,11 +146,11 @@ function sample(){
  wstate="unknown";wif=wpeer=wphy=wfreq=wsignal=wrx=wtx=gw=lat="-";ping="unknown"
  resource=(resource!~/^0$/);if(resource)resourceStats()
  baseDev();gateway()
- print "B|"epoch"|"mono"|normal|"wstate"|"wif"|"wpeer"|"wphy"|"wfreq"|"wsignal"|"wrx"|"wtx"|"gw"|"ping"|"lat"|"complete"|" (aps?aps:"-") "|" (stations?stations:"-") "|" (radios?radios:"-") (resource?"|"cpuTotal"|"cpuIdle"|"tempC"|"sensor:"")
+ print "B|"epoch"|"mono"|normal|"wstate"|"wif"|"wpeer"|"wphy"|"wfreq"|"wsignal"|"wrx"|"wtx"|"gw"|"ping"|"lat"|"complete"|" (aps?aps:"-") "|" (stations?stations:"-") "|" (radios?radios:"-") (resource?"|"cpuTotal"|"cpuIdle"|"tempC"|"sensor (wbytes?"|" wbytes:""):"")
 }
 function validline(l,a,    ar,sr,rr,b,j,key,apP,apF,macSeen,radSeen,na,ns,nr,nf){
  nf=split(l,a,"|")
- if(length(l)>8192||(nf!=19&&nf!=23)||a[1]!="B"||!intok(a[2],9999999999)||!intok(a[3],4294967295)||a[4]!~/^(normal|start|restart|clock|interval|invalid)$/||a[5]!~/^(up|down|unknown)$/)return 0
+ if(length(l)>8192||(nf!=19&&nf!=23&&nf!=25)||a[1]!="B"||!intok(a[2],9999999999)||!intok(a[3],4294967295)||a[4]!~/^(normal|start|restart|clock|interval|invalid)$/||a[5]!~/^(up|down|unknown)$/)return 0
  if(a[5]=="up"){if(!ifok(a[6])||mac(a[7])!=a[7]||a[7]=="")return 0}
  else if(a[6]!="-"||a[7]!="-"||a[8]!="-"||a[9]!="-"||a[10]!="-"||a[11]!="-"||a[12]!="-")return 0
  if(!iopt(a[8],255)||!nopt(a[9],2000,7200)||!nopt(a[10],-127,0)||!nopt(a[11],0,100000)||!nopt(a[12],0,100000))return 0
@@ -164,7 +166,8 @@ function validline(l,a,    ar,sr,rr,b,j,key,apP,apF,macSeen,radSeen,na,ns,nr,nf)
  if(a[19]!="-"){nr=split(a[19],rr,";");if(nr>8)return 0;for(j=1;j<=nr;j++){
    if(split(rr[j],b,",")!=5||!intok(b[1],255)||b[1] in radSeen||!number(b[2],2400,5924)||!(b[2]<2500||b[2]>=4900)||!nopt(b[3],-127,-20)||!iopt(b[4],9007199254740991)||!iopt(b[5],9007199254740991)||b[4]!="-"&&b[5]!="-"&&b[5]+0>b[4]+0)return 0;radSeen[b[1]]=1
  }}
- if(nf==23){
+ if(nf==25&&(a[5]!="up"||!iopt(a[24],9007199254740991)||!iopt(a[25],9007199254740991)))return 0
+ if(nf>=23){
   if(!iopt(a[20],9007199254740991)||!iopt(a[21],9007199254740991)||((a[20]=="-")!=(a[21]=="-"))||a[20]!="-"&&(a[20]+0<=0||a[21]+0>a[20]+0))return 0
   if(!nopt(a[22],-40,200)||((a[22]=="-")!=(a[23]=="-")))return 0
   if(a[23]!="-"&&(length(a[23])>43||tolower(a[23])!~/^([0-9]|1[01]):(cpu|soc)([-_.][a-z0-9]+)*$/))return 0
@@ -255,10 +258,16 @@ function radiosJSON(a,z,    ar,oldr,b,d,c,i,n,prevN,active,busy,pct,out,key){
   out=out (i>1?",":"") "{\"phy\":"ji(b[1])",\"mhz\":"jn(b[2])",\"noise\":"jn(b[3])",\"busy\":"jn(pct)"}"
  };return out
 }
+# Optional columns 24/25 are WDS RX/TX byte counters. Never bridge a reset or a different association.
+function mbps(a,z,k,gap,    dt,delta){
+ if(gap||!resourceContinuous(a,z)||resourceValue(a,k)=="-"||resourceValue(z,k)=="-")return "null"
+ dt=a[3]-z[3];delta=(a[k]+0)-(z[k]+0)
+ return delta<0?"null":sprintf("%.6f",delta*8/dt/1000000)
+}
 function linkJSON(a,z,    p,f,noise,id,gap){
  p=a[8];f=a[9];noise=noiseFor(a,p,f);id=a[5]=="up"?a[6]"|"a[7]"|"f:"-"
  gap=a[4]!="normal"||z[1]!="B"||z[5]!="up"||a[5]!="up"||a[6]!=z[6]||a[7]!=z[7]||a[9]!=z[9]
- return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(a[10])",\"rxPhy\":"jn(a[11])",\"txPhy\":"jn(a[12])",\"freq\":"jn(f)",\"bssid\":"js(a[7])",\"ifname\":"js(a[6])",\"state\":"q(a[5])",\"gateway\":"js(a[13])",\"ping\":"q(a[14])",\"latency\":"jn(a[15])",\"noise\":"jn(noise)",\"snr\":"jn(snr(a[10],noise))",\"cpuPct\":"jn(cpuPercent(a,z))",\"tempC\":"jn(resourceValue(a,22))",\"sensor\":"js(resourceValue(a,23))",\"resourceGap\":"bool(!resourceContinuous(a,z))",\"tempGap\":"bool(!resourceContinuous(a,z)||resourceValue(a,22)=="-"||resourceValue(z,22)=="-"||resourceValue(a,23)!=resourceValue(z,23))"}"
+ return "{\"epoch\":"ji(a[2])",\"uptime\":"ji(a[3])",\"id\":"js(id)",\"gap\":"bool(gap)",\"reason\":"q(a[4])",\"signal\":"jn(a[10])",\"rxPhy\":"jn(a[11])",\"txPhy\":"jn(a[12])",\"freq\":"jn(f)",\"bssid\":"js(a[7])",\"ifname\":"js(a[6])",\"state\":"q(a[5])",\"gateway\":"js(a[13])",\"ping\":"q(a[14])",\"latency\":"jn(a[15])",\"noise\":"jn(noise)",\"rx\":"mbps(a,z,24,gap)",\"tx\":"mbps(a,z,25,gap)",\"snr\":"jn(snr(a[10],noise))",\"cpuPct\":"jn(cpuPercent(a,z))",\"tempC\":"jn(resourceValue(a,22))",\"sensor\":"js(resourceValue(a,23))",\"resourceGap\":"bool(!resourceContinuous(a,z))",\"tempGap\":"bool(!resourceContinuous(a,z)||resourceValue(a,22)=="-"||resourceValue(z,22)=="-"||resourceValue(a,23)!=resourceValue(z,23))"}"
 }
 function clientJSON(a,z,    arr,b,c,i,id,secs,noise,sig,rx,tx,gap,f,p,found,iface){
  id=secs=noise=sig=rx=tx=f=p=iface="-";if(a[18]!="-"){c=split(a[18],arr,";");for(i=1;i<=c;i++){split(arr[i],b,",");if((clientIf=="*"||b[1]==clientIf)&&b[2]==clientMac){found++;iface=b[1];p=b[3];f=b[4];sig=b[5];rx=b[6];tx=b[7];secs=b[8];if(clientIf!="*")break}}}

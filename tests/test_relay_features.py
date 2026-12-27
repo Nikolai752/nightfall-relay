@@ -19,7 +19,7 @@ async def main():
     const rpc={declare:s=>async(...args)=>{if(s.object==='session'){m.accessCalls++;return (args[2]==='ledNight'||args[1]==='nightfall.relay.names'&&args[2]==='set')&&m.allowed}if(s.object==='nightfall.relay.names'){if(s.method==='list')m.namesCalls++;else if(s.method==='set'){m.nameWrites++;if(!m.allowed)return {ok:false};if(args[1])m.names[args[0]]=args[1];else delete m.names[args[0]]}return {ok:true,manual:{...m.names},upstream:{},now:Math.floor(Date.now()/1000)}}if(s.object==='nightfall.relay.update'){m.updateCalls++;return {state:'unconfigured',current:'0.1.0-alpha21',configured:false,canUpdate:false,error:'key_missing'}}
      if(s.method==='ledNight'){m.writes.push(args);m.data.ledNight=args[0]==='off'?null:args.join(' ');return {ok:true}}
      if(s.method==='snapshot'){m.calls++;let d=structuredClone(m.data);d.system.uptime+=m.calls;d.system.cpuTotal+=200*m.calls;d.system.cpuIdle+=80*m.calls;d.links[0].rxBytes+=500000*m.calls;return d}
-     if(s.method==='history'||s.method==='clientHistory'){if(s.method==='history')m.histCalls++;else m.clientCalls++;const l=m.data.links[0],now=Math.floor(Date.now()/1000);return {version:1,state:'ok',now,samples:[{epoch:now,uptime:12345,gap:false,id:l.ifname+'|'+l.bssid+'|'+l.mhz,ifname:l.ifname,bssid:l.bssid,freq:l.mhz,signal:-80,state:'up',gateway:'192.0.2.1',ping:'ok',latency:m.latency}],radios:[],events:[]}}throw Error('wrong RPC') }};
+     if(s.method==='history'||s.method==='clientHistory'){if(s.method==='history')m.histCalls++;else m.clientCalls++;const l=m.data.links[0],now=Math.floor(Date.now()/1000);return {version:1,state:'ok',now,samples:[{epoch:now,uptime:12345,gap:false,id:l.ifname+'|'+l.bssid+'|'+l.mhz,ifname:l.ifname,bssid:l.bssid,freq:l.mhz,signal:-80,state:'up',gateway:'192.0.2.1',ping:'ok',latency:m.latency,rx:m.rate,tx:m.rate}],radios:[],events:[]}}throw Error('wrong RPC') }};
     const v=new Function('view','rpc','L',src)({extend:x=>x},rpc,{resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n});document.getElementById('target').append(v.render());
    }''',[view,s])
    await pg.get_by_text('Обновлено',exact=False).wait_for();await pg.clock.run_for(1250)
@@ -60,10 +60,25 @@ async def main():
    await end.select_option('6');await end.focus();await pg.clock.run_for(6000)
    assert await start.input_value()=='22' and await end.input_value()=='6' and await end.evaluate('x=>document.activeElement===x')
    await save.click();assert await pg.evaluate("JSON.stringify(m.writes)==='[[\"22\",\"6\"]]'")
-   await dialog.get_by_text('Настройка сохранена.',exact=True).wait_for();assert await dialog.get_by_text('Сейчас: гаснут с 22:00 до 6:00 по времени роутера.',exact=True).is_visible()
+   await dialog.get_by_text('Настройка сохранена.',exact=True).wait_for();assert await dialog.get_by_text('22:00–06:00 · ежедневно · 8 ч',exact=True).is_visible()
    await dialog.get_by_role('button',name='Выключить ночной режим').click();assert await pg.evaluate("JSON.stringify(m.writes)==='[[\"22\",\"6\"],[\"off\",\"\"]]'")
    await dialog.get_by_text('Ночной режим: не настроен / нет данных',exact=True).wait_for();await close_section(trigger,dialog)
    trigger,dialog=await open_section('leds','Светодиоды');assert await dialog.get_by_text('Ночной режим: не настроен / нет данных',exact=True).is_visible();assert await dialog.locator('.nr-night').count()==1;assert await pg.evaluate('m.writes.length')==2;await close_section(trigger,dialog)
+   await pg.evaluate("m.data.ledDetail='111011001110';m.data.ledNight='21 7';m.data.system.routerTime='09:36'")
+   await pg.clock.run_for(6100)
+   trigger,dialog=await open_section('leds','Светодиоды')
+   assert await dialog.locator('.nr-lamp').count()==5
+   assert '11 ч 24 мин' in await dialog.locator('.nr-led-next').inner_text()
+   boxes=dialog.get_by_role('checkbox');assert await boxes.count()==4
+   for i in range(4):await boxes.nth(i).click()
+   await pg.clock.run_for(6000)
+   await dialog.get_by_role('button',name='Сохранить',exact=True).click()
+   assert await pg.evaluate('m.writes.at(-1)')==['21','7','0001']
+   await dialog.get_by_role('button',name='Проверить светодиоды').click()
+   assert await pg.evaluate('m.writes.at(-1)')==['test','']
+   await pg.evaluate("m.data.ledDetail='111011001100'")
+   await pg.clock.run_for(6000);assert await boxes.nth(3).is_disabled()
+   await close_section(trigger,dialog)
    await pg.locator('.nr-secondary.nr-links>summary').click();await pg.get_by_role('button',name='Скопировать отчёт').click();text=await pg.get_by_role('textbox',name='Отчёт').input_value();assert not any(x in text for x in ('2001:db8::f','192.0.2.99','02:00:00:00:00:99',mac))
    await pg.get_by_role('button',name='Скрыть MAC и адреса').click();trigger,dialog=await open_section('lan','Локальная сеть')
    assert '::1' not in await dialog.inner_text() and '2001:db8::17' not in await dialog.inner_text();await close_section(trigger,dialog)
@@ -77,6 +92,11 @@ async def main():
    n=await pg.evaluate('m.calls')
    await pg.evaluate("""()=>{for(const type of ['pagehide','pageshow'])window.dispatchEvent(new PageTransitionEvent(type,{persisted:true}))}""")
    await pg.clock.run_for(6100);assert await pg.evaluate('m.calls')>=n+2
+   await pg.evaluate('m.rate=3.25');await pg.clock.run_for(35000)
+   await pg.get_by_role('button',name='Трафик',exact=True).click()
+   for period in ('15 мин','1 час','5 мин'):
+    await pg.get_by_role('button',name=period,exact=True).click()
+    assert 'Фоновые замеры' in await pg.locator('.nr-graph .nr-chart-foot').inner_text()
    assert not errs,errs;await ctx.close()
   await br.close()
  print('PASS: desktop/mobile section modals, snapshot/history updates and no opening RPC, keyboard focus/trap, session ACL, LED edits survive polls and both controls, sanitized report, IPv6 display, custom name, seeker/5min retention and stale samples, no hidden polling')

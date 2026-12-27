@@ -750,3 +750,27 @@ html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:h
 .nr-type-control{max-width:22rem}.nr-type-choice[hidden],.nr-reboot[hidden]{display:none!important}
 .nr-reboot-dialog{width:min(28rem, calc(100vw - 2rem));max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem)}
 .nr-reboot-dialog .nr-dialog-frame{padding:1.2rem}.nr-journal .nr-event.thermal_hot .nr-event-dot{background:#e68739}
+
+/* Keep the time axis and hover marker aligned as the journal grows. */
+@media(min-width:851px){
+ .nr .nr-overview-lower>.nr-graph,.nr .nr-graph>.nr-chart{display:flex;flex-direction:column}
+ .nr .nr-graph>.nr-chart,.nr .nr-graph .nr-chartframe{flex:1 0 auto}
+ .nr .nr-graph .nr-plotbox{min-height:180px}
+ .nr .nr-graph .nr-plotbox>.nr-plot{position:absolute;inset:0;height:100%}
+}
+.nr .nr-lamp{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--edge);font-size:13px}
+.nr .nr-lamp i{width:13px;height:13px;border:1px solid var(--dim);background:var(--edge);border-radius:50%}
+.nr .nr-lamp .white{background:white;box-shadow:0 0 7px #689fef}
+.nr .nr-lamp .red{background:#ff4747}
+.nr .nr-lamp .green{background:#34c678}
+@media(prefers-reduced-motion:no-preference){.nr .nr-lamp .pulse{animation:nr-lamp-pulse .8s infinite alternate}}
+@keyframes nr-lamp-pulse{to{opacity:.25}}
+.nr .nr-led-guide{margin:10px 0;color:var(--acc)}
+.nr .nr-led-guide summary{cursor:pointer}
+.nr .nr-led-plan{margin:14px 0;padding:12px;border-radius:12px;background:var(--alt);border:1px solid var(--edge)}
+.nr .nr-led-next{display:block;color:var(--acc);margin:4px 0}
+.nr .nr-led-bar{position:relative;margin:10px 0;height:8px;border-radius:5px}
+.nr .nr-led-bar i{position:absolute;top:-3px;height:14px;width:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card);border-radius:3px}
+.nr .nr-night .nr-led-choice{display:flex;align-items:center;gap:9px;min-height:36px;margin:0;padding:4px 0;cursor:pointer;font-size:13px}
+.nr .nr-led-choice input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--acc);margin:0}
+.nr .nr-led-choice small{color:var(--dim);margin-left:auto}

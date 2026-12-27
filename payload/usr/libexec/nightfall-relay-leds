@@ -16,15 +16,16 @@ privfile(){ [ ! -L "$1" ] && [ -f "$1" ] && ls -ldn "$1" | awk -v u="$uid" '$1==
 # Alpha13 installed this file with 0644. Accept regular root-owned 0600/0644,
 # never group/world-writable, symbolic-linked or multi-link paths.
 safeconf(){ [ ! -L "$CONF" ] && [ -f "$CONF" ] && ls -ldn "$CONF" | awk -v u="$uid" '($1=="-rw-------"||$1=="-rw-r--r--"||$1=="-r--------"||$1=="-r--r--r--")&&$2==1&&$3==u {ok=1} END{exit !ok}'; }
+valid_flags(){ case "$1" in [01][01][01][01])return 0;;*)return 1;;esac; }
 config(){
- safeconf && [ "$(wc -c < "$CONF")" -le 8 ] || return 1
+ safeconf && [ "$(wc -c < "$CONF")" -le 12 ] || return 1
  read -r a b extra < "$CONF" || return 1
- [ -z "$extra" ] && hour "$a" && hour "$b" && [ "$a" != "$b" ] || return 1
- printf '%s %s\n' "$a" "$b"
+ valid_flags "${extra:-1110}" && hour "$a" && hour "$b" && [ "$a" != "$b" ] || return 1
+ printf '%s %s %s\n' "$a" "$b" "${extra:-1110}"
 }
 mono(){ awk '{printf "%d",$1}' /proc/uptime; }
 is_night(){
- c=$(config) || return 1
+ [ -n "$c" ] || return 1
  a=${c% *};b=${c#* };h=$(date +%H);h=${h#0};hour "$h" || return 1
  if [ "$a" -lt "$b" ];then [ "$h" -ge "$a" ] && [ "$h" -lt "$b" ];else [ "$h" -ge "$a" ] || [ "$h" -lt "$b" ];fi
 }
@@ -37,33 +38,6 @@ lock(){
  file="$DIR/$1";if [ ! -e "$file" ];then (set -C; : > "$file") 2>/dev/null || :;fi
  privfile "$file"
 }
-if [ "${1:-}" = status ];then
- [ "$#" = 1 ] || exit 2
- v='';c=$(config || :)
- if privdir "$DIR" && privfile "$DIR/state" && [ "$(wc -c <"$DIR/state")" -le 64 ];then
-  read -r st ts extra <"$DIR/state" || :
-  case "${st:-}" in good|fair|weak|none|night|unknown) case "${ts:-}" in ''|*[!0-9]*) :;; *) now=$(mono);[ -z "${extra:-}" ] && [ "$now" -ge "$ts" ] && [ $((now-ts)) -le 12 ] && v=$st || :;; esac;; esac
- fi
- printf '%s|%s\n' "$v" "$c"; exit
-fi
-if [ "${1:-}" = night ];then
- [ "$#" -le 3 ] || exit 2
- case "${2:-}" in
-  '') c=$(config || :);printf '%s\n' "${c:-Ночной режим выключен}";exit;;
-  off) [ "$#" = 2 ] || exit 2;;
-  *) [ "$#" = 3 ] && hour "$2" && hour "$3" && [ "$2" != "$3" ] || exit 2;;
- esac
- command -v flock >/dev/null && lock config.lock || exit 1
- exec 7>>"$DIR/config.lock";flock -n 7 || exit 1
- if [ -e "$CONF" ] || [ -L "$CONF" ];then safeconf || exit 1;fi
- if [ "$2" = off ];then rm -f "$CONF" && echo 'Ночной режим выключен';exit;fi
- tmp=$(mktemp "${CONF%/*}/.nr-led-conf.XXXXXX")
- trap 'rm -f "$tmp"' EXIT
- printf '%s %s\n' "$2" "$3" >"$tmp";mv -f "$tmp" "$CONF"
- printf 'Ночной режим: с %s до %s.\n' "$2" "$3";exit
-fi
-command -v flock >/dev/null && lock led.lock || exit 1
-exec 8>>"$DIR/led.lock";flock -n 8 || { echo 'Светодиоды уже используются Relay.' >&2;exit 1; }
 # Restrict the allowlist to known triggers. Preserve tunables only when their
 # value can be safely read and restored. Refuse an unsupported original trigger.
 active(){ sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$1/trigger"; }
@@ -80,6 +54,62 @@ val_ok(){
  case "$1" in device_name) case "$2" in *[!A-Za-z0-9_.:-]*)return 1;;esac;[ "${#2}" -le 32 ];;
  *) case "$2" in ''|*[!0-9]*)return 1;;esac;[ "${#2}" -le 10 ];;esac
 }
+cap(){
+ dir="$SYS/$1"
+ if [ -w "$dir/trigger" ] && [ -w "$dir/brightness" ] && [ -r "$dir/max_brightness" ] && list=$(attrs "$(active "$dir")");then
+  for k in $list;do
+   [ -e "$dir/$k" ] || continue
+   if ! [ -w "$dir/$k" ] || ! read -r val <"$dir/$k" || ! val_ok "$k" "$val";then echo 0;return;fi
+  done
+  echo 1
+ else echo 0;fi
+}
+cfg=$(config || :);c=${cfg% *};flags=${cfg##* };flags=${flags:-1110}
+if [ "${1:-}" = status ] || [ "${1:-}" = detail ] || [ "${1:-}" = test ];then
+ [ "$#" = 1 ] || exit 2
+ v=''
+ if privdir "$DIR" && privfile "$DIR/state" && [ "$(wc -c <"$DIR/state")" -le 64 ];then
+  read -r st ts extra <"$DIR/state" || :
+  case "${st:-}" in good|fair|weak|none|night|unknown) case "${ts:-}" in ''|*[!0-9]*) :;; *) now=$(mono);[ -z "${extra:-}" ] && [ "$now" -ge "$ts" ] && [ $((now-ts)) -le 12 ] && v=$st || :;; esac;; esac
+ fi
+ if [ "$1" = status ];then printf '%s|%s\n' "$v" "$c";exit;fi
+ if [ "$1" = test ];then
+  [ -n "$v" ] && [ ! -e "$DIR/testing" ] || exit 1
+  mkdir "$DIR/request" || exit 1
+  exit 0
+ fi
+ if [ -z "$c" ] && [ ! -e "$CONF" ];then c=off;fi
+ lamps=''
+ for l in white:wifi2 white:wps red:wifi5 white:status green:lan;do
+  d="$SYS/$l";x=x
+  if read -r value 2>/dev/null <"$d/brightness";then
+   case "$value" in 0)x=0;;''|*[!0-9]*) :;;*)x=1;;esac
+   if grep -Fq '[timer]' "$d/trigger" 2>/dev/null;then x=b;fi
+  fi
+  lamps="$lamps$x"
+ done
+ running=0;if [ -n "$v" ] && { [ -d "$DIR/request" ] || [ -d "$DIR/testing" ]; };then running=1;fi
+ printf '%s|%s|%s%s%s%s\n' "$v" "$c" "$flags" "$lamps" "$(cap white:status)" "$(cap green:lan)$running";exit
+fi
+if [ "${1:-}" = night ];then
+ [ "$#" -le 4 ] || exit 2
+ case "${2:-}" in
+  '') printf '%s\n' "${c:-Ночной режим выключен}";exit;;
+  off) [ "$#" = 2 ] || exit 2;;
+  *) [ "$#" -ge 3 ] && valid_flags "${4:-1110}" && hour "$2" && hour "$3" && [ "$2" != "$3" ] || exit 2;;
+ esac
+ command -v flock >/dev/null && lock config.lock || exit 1
+ exec 7>>"$DIR/config.lock";flock -n 7 || exit 1
+ if [ -e "$CONF" ] || [ -L "$CONF" ];then safeconf || exit 1;fi
+ if [ "$2" = off ];then rm -f "$CONF" && echo 'Ночной режим выключен';exit;fi
+ tmp=$(mktemp "${CONF%/*}/.nr-led-conf.XXXXXX")
+ trap 'rm -f "$tmp"' EXIT
+ if [ "${4:-1110}" = 1110 ];then printf '%s %s\n' "$2" "$3" >"$tmp"
+ else printf '%s %s %s\n' "$2" "$3" "$4" >"$tmp";fi
+ mv -f "$tmp" "$CONF"
+ printf 'Ночной режим: с %s до %s.\n' "$2" "$3";exit
+fi
+
 capture(){
  dst=$1;shift
  [ ! -e "$dst" ] && [ ! -L "$dst" ] || return 1
@@ -126,12 +156,16 @@ restore_group(){
 }
 recover(){
  rc=0
+ rmdir "$DIR/request" "$DIR/testing" 2>/dev/null || :
+ restore_group "$DIR/saved.lan" green:lan || rc=1
  restore_group "$DIR/saved.status" white:status || rc=1
  # shellcheck disable=SC2086 -- fixed names
  restore_group "$DIR/saved.signal" $leds || rc=1
  if [ -e "$DIR/state" ] || [ -L "$DIR/state" ];then privfile "$DIR/state" && rm -f "$DIR/state" || rc=1;fi
  return "$rc"
 }
+command -v flock >/dev/null && lock led.lock || exit 1
+exec 8>>"$DIR/led.lock";flock -n 8 || { echo 'Светодиоды уже используются Relay.' >&2;exit 1; }
 recover || { echo 'Не удалось восстановить исходные параметры LED. Не удаляйте временные копии.' >&2;exit 1; }
 [ "${1:-}" != restore ] || exit 0
 case "$#:${1:-}" in 0:|1:demo) :;;*)exit 2;;esac
@@ -155,14 +189,28 @@ show(){
  esac
  shown=$1
 }
-status_led(){
- if [ "$1" = 1 ];then
-  [ -w "$SYS/white:status/brightness" ] || return 0
-  if [ ! -e "$DIR/saved.status" ];then
-   capture "$DIR/saved.status" white:status || return 1
-   set_led white:status 0
+aux(){
+ slot="$DIR/saved.$1";lamp=$2
+ if [ "$3" = 1 ];then
+  if [ ! -e "$slot" ] && [ "$(cap "$lamp")" = 1 ];then
+   capture "$slot" "$lamp" || return 1
+   set_led "$lamp" 0
   fi
- else restore_group "$DIR/saved.status" white:status;fi
+ else restore_group "$slot" "$lamp";fi
+}
+sequence(){
+ mkdir "$DIR/testing" || return 1
+ rmdir "$DIR/request"
+ aux status white:status 1;aux lan green:lan 1
+ group="white:wifi2 white:wps red:wifi5"
+ if [ -d "$DIR/saved.status" ];then group="$group white:status";fi
+ if [ -d "$DIR/saved.lan" ];then group="$group green:lan";fi
+ for lamp in $group;do set_led "$lamp" 0;done
+ for lamp in $group;do
+  set_led "$lamp" 1;publish unknown;pause "${RELAY_LED_DEMO:-2}";set_led "$lamp" 0
+ done
+ shown=''
+ rmdir "$DIR/testing"
 }
 pause(){ sleep "$1" 8>&- & wait $!; }
 if [ "${1:-}" = demo ];then
@@ -207,6 +255,8 @@ publish(){
  tmp=$(mktemp "$DIR/.state.XXXXXX");printf '%s %s\n' "$1" "$(mono)" >"$tmp";mv -f "$tmp" "$DIR/state"
 }
 while :;do
+ if [ -d "$DIR/request" ];then sequence;fi
+ cfg=$(config || :);c=${cfg% *};flags=${cfg##* };flags=${flags:-1110}
  night=0;if is_night;then night=1;fi
  record=$(primary || :);out=unknown
  read -r iface state peer sg freq <<EOF
@@ -224,11 +274,16 @@ EOF
    if [ "$avg" -ge "$hi" ];then level=good;elif [ "$avg" -ge "$lo" ];then level=fair;else level=weak;fi
    out=$level;;
   esac
-  [ "$night" = 0 ] || out=night;;
+  ;;
  *) last=;level=;identity=;;
  esac
- status_led "$night"
- # Genuine WDS loss intentionally still blinks red at night; unknown sampling
- # is not proof of disconnection. The power indicator is independently darkened.
+ power=0;lan=0
+ if [ "$night" = 1 ];then
+  case "$flags" in ?1??)power=1;;esac
+  case "$flags" in ???1)lan=1;;esac
+  case "$out:$flags" in none:??0?|good:1???|fair:1???|weak:1???)out=night;;esac
+ fi
+ aux status white:status "$power";aux lan green:lan "$lan"
+
  show "$out";publish "$out";pause "${RELAY_LED_INTERVAL:-2}"
 done

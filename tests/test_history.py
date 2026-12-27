@@ -86,6 +86,19 @@ case "$(cat "$CASE/ping")" in
  *) exit 2;;
 esac
 ''',True)
+ # Exercise the production sampler with both old and new RAM rows.
+ original=(d/'link').read_text()
+ def traffic(t,rx,tx):
+  put('link',original+f' RX: {rx} bytes (3 packets)\n TX: {tx} bytes (4 packets)\n')
+  r=call('sample',epoch=E+t,mono=t,resource=1,sysroot=d)
+  row=r.stdout.strip().split('|');assert len(row)==25,row
+  merge(row);return read(t)['samples'][-1]
+ merge(sample(70))
+ assert traffic(100,100,200)['rx'] is None
+ x=traffic(130,3000100,1500200);assert x['rx']==.8 and x['tx']==.4,x
+ x=traffic(160,0,1500200);assert x['rx'] is None and x['tx']==0,x
+ x=traffic(260,3000000,1500200);assert x['rx'] is None,x
+ old.unlink();put('link',original);log.write_text('')
  a=sample();print('first fixture bucket',a)
  assert a[4:16]==['up','sta1',PEER,'1','5180','-67','577.6','432.3','192.168.1.1','ok','1.23','1'],a
  calls=log.read_text().splitlines();assert calls.count('iw dev ap0 station dump')==1 and calls.count('iw dev ap1 station dump')==1

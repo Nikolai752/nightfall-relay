@@ -70,7 +70,7 @@ To stop/start the RAM sampler deliberately (choose one):
 /etc/init.d/nightfall-relay-history enable && /etc/init.d/nightfall-relay-history start
 ```
 
-LED control is optional, normally disabled. It changes supported RE3000 indicators only, not green:lan. Night mode uses router time; the red LED can blink for a confirmed WDS outage even at night. Demo only with the service stopped. Example:
+LED control is optional, normally disabled. It changes supported RE3000 indicators only, including optional green:lan dimming. Night mode uses router time; the red LED can blink for a confirmed WDS outage even at night. Use the dashboard lamp test while running. CLI demo requires the service to be stopped. Example:
 
 ```sh
 /usr/libexec/nightfall-relay-leds status
