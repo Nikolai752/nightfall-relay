@@ -138,6 +138,10 @@ if __name__=='__main__':
   put('tmp/dhcp.leases',f'0 {B} bad-ip invalid-name *\n');assert run(p)['aps'][0]['clients'][0]['name'] is None
   put('tmp/dhcp.leases',f'0 {B} 192.0.2.7 one *\n'*4097);assert run(p)['aps'][0]['clients'][0]['name'] is None
   put('bin/i-ap',row)
+  put('bin/i-link',sta.replace('3257843399','9007199254740993').replace('4287925561','9007199254740991'))
+  l=run(p)['links'][0];assert l['rxBytes'] is None and l['txBytes']==9007199254740991
+  put('bin/i-link','')
+  assert run(p)['links'][0]['status']=='unknown'
   put('bin/i-link','Not connected.\n')
   l=run(p)['links'][0]; assert l['status']=='down' and l['signal'] is None and l['seconds'] is None
   put('bin/i-dev',radio.replace('4addr: on','4addr: off'));assert run(p)['links'][0]['four']==False

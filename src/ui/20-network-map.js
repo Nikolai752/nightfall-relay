@@ -39,7 +39,7 @@ function miniTrend(h,l,key){
   if(!samePeer(point,l)){tokens.push({...point,value:null});continue}
   let v=key==='signal'?point.signal:key==='ping'?(point.ping==='ok'?point.latency:null):null;
   if(key==='loss'&&point.gateway){
-   const attempts=points.filter(p=>p.epoch<=point.epoch&&p.epoch>=point.epoch-300&&p.gateway===point.gateway&&(p.ping==='ok'||p.ping==='loss'));
+   const attempts=pingAttempts(h,point).filter(p=>p.epoch<=point.epoch&&p.epoch>=point.epoch-300);
    v=attempts.length?100*attempts.filter(p=>p.ping==='loss').length/attempts.length:null
   }
   tokens.push({...point,value:ok(v)?v:null})

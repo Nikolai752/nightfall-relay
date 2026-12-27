@@ -180,7 +180,7 @@ function lastHistory(h){return h&&h.state==='ok'&&h.samples.length?h.samples[h.s
 function freshHistory(h){const p=lastHistory(h),age=p?(h.now-p.epoch)*1000+Math.max(0,performance.now()-(h.received??performance.now())):Infinity;return p&&age>=0&&age<=75000?p:null}
 function samePeer(p,l){return !!(p&&p.id&&identity(l)&&p.ifname===l.ifname&&String(p.bssid||'').toLowerCase()===String(l.bssid||'').toLowerCase()&&p.freq===l.mhz)}
 function matchedHistory(h,l){const p=freshHistory(h);return samePeer(p,l)?p:null}
-function pingAttempts(h,p){return p&&p.gateway?h.samples.filter(x=>x.gateway===p.gateway&&(x.ping==='ok'||x.ping==='loss')):[]}
+function pingAttempts(h,p){return p?.id&&p.gateway?h.samples.filter(x=>x.id===p.id&&x.gateway===p.gateway&&(x.ping==='ok'||x.ping==='loss')):[]}
 function qualityLabel(v){return !ok(v)?relayT('Нет подтверждённого сигнала',"No confirmed signal"):v>=-67?relayT('Хорошее соединение',"Good connection"):v>=-78?relayT('Средний сигнал',"Moderate signal"):relayT('Слабый сигнал',"Weak signal")}
 function historyNotice(h){return !h?relayT('Ожидание истории',"Waiting for history"):h.state==='clock'?relayT('Часы изменились · история обновляется',"Clock changed · history is refreshing"):h.state==='invalid'?relayT('История недоступна',"History unavailable"):h.state==='waiting'?relayT('Ожидание фоновых замеров',"Waiting for background samples"):relayT('Нет подтверждённых замеров в этом интервале',"No confirmed samples in this interval")}
 function radioDiag(a,h){
@@ -193,8 +193,9 @@ function assessWds(h,l){
  if(!l||l.four!==true||!h||h.state!=='ok'||!freshHistory(h))return unknown;
  const pts=h.samples.filter(p=>p.epoch>=h.now-3600&&p.epoch<=h.now);
  const own=pts.filter(p=>samePeer(p,l)&&p.state==='up'&&ok(p.signal));
- const last=matchedHistory(h,l),gw=last?.gateway;
- const attempts=own.filter(p=>gw&&p.gateway===gw&&(p.ping==='ok'||p.ping==='loss'));
+ const last=matchedHistory(h,l);
+ // Ping is measured independently of RSSI. Keep replies even if iw omitted signal.
+ const attempts=pingAttempts(h,last).filter(p=>p.state==='up'&&samePeer(p,l));
  const loss=attempts.filter(p=>p.ping==='loss').length;
  const confirmedDown=pts.some(p=>p.state==='down')||h.events.some(e=>e.type==='wds-down'&&e.epoch>=h.now-3600&&e.epoch<=h.now);
  // Require two consecutive weak samples on this peer, not an isolated noisy RSSI.
@@ -237,7 +238,7 @@ function reportText(s,h){
 function linkDiag(h,l){
  const last=matchedHistory(h,l);
  const local=last&&last.gateway;
- const attempts=local?h.samples.filter(p=>p.gateway===local&&(p.ping==='ok'||p.ping==='loss')):[];
+ const attempts=pingAttempts(h,last);
  const lost=attempts.filter(p=>p.ping==='loss').length;
  const v=last&&last.ping==='ok'?relayT('Есть ответ',"Response received"):last&&last.ping==='loss'?relayT('Нет ответа',"No response"):relayT('Нет замера',"No sample");
  const label=last&&last.ping==='ok'?'ok':last&&last.ping==='loss'?'warn':'';
@@ -312,7 +313,7 @@ function miniTrend(h,l,key){
   if(!samePeer(point,l)){tokens.push({...point,value:null});continue}
   let v=key==='signal'?point.signal:key==='ping'?(point.ping==='ok'?point.latency:null):null;
   if(key==='loss'&&point.gateway){
-   const attempts=points.filter(p=>p.epoch<=point.epoch&&p.epoch>=point.epoch-300&&p.gateway===point.gateway&&(p.ping==='ok'||p.ping==='loss'));
+   const attempts=pingAttempts(h,point).filter(p=>p.epoch<=point.epoch&&p.epoch>=point.epoch-300);
    v=attempts.length?100*attempts.filter(p=>p.ping==='loss').length/attempts.length:null
   }
   tokens.push({...point,value:ok(v)?v:null})
@@ -1092,10 +1093,13 @@ function setup(){
  function observeMap(){const topology=map.querySelector('.nr-map');if(!topology)return;branchGeometry(topology);if(typeof ResizeObserver==='function'){mapObserver=new ResizeObserver(queueMap);mapObserver.observe(topology);for(const n of topology.querySelectorAll('.nr-map-node.relay,.nr-map-art,.nr-map-bands,.nr-map-band'))mapObserver.observe(n)}}
  function silenceBranches(){bandRates={};bandPrevious=null;bandGeneration++;for(const b of map.querySelectorAll('.nr-map-band')){const desc=relayT('RX от клиентов: — Мбит/с; TX к клиентам: — Мбит/с',"RX from clients: — Mbit/s; TX to clients: — Mbit/s");b.setAttribute('aria-description',desc);b.title=desc}for(const n of map.querySelectorAll('.nr-band-rate'))n.textContent=(n.classList.contains('rx')?'↓ ':'↑ ')+'—';for(const n of map.querySelectorAll('.nr-map-branch'))n.classList.remove('flow-rx','flow-tx')}
  window.addEventListener('resize',resizeMap);window.visualViewport?.addEventListener('resize',resizeMap);
- function dispose(){dead=true;detachMap();window.removeEventListener('resize',resizeMap);window.visualViewport?.removeEventListener('resize',resizeMap);brand.restore();modal.dispose();reboot.dispose();updates.dispose();seek.dispose();warn.reset();clearTimeout(ageTimer);clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',dispose);match.removeEventListener('change',theme);document.body.classList.remove('nr-overview-active')}
+ // A cached document resumes with its original handlers and DOM.
+ function pageHide(e){if(!e.persisted)dispose()}
+ function pageShow(e){if(e.persisted&&!dead){historyAt=namesAt=-Infinity;visibility()}}
+ function dispose(){dead=true;detachMap();window.removeEventListener('resize',resizeMap);window.visualViewport?.removeEventListener('resize',resizeMap);brand.restore();modal.dispose();reboot.dispose();updates.dispose();seek.dispose();warn.reset();clearTimeout(ageTimer);clearTimeout(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pageHide);window.removeEventListener('pageshow',pageShow);match.removeEventListener('change',theme);document.body.classList.remove('nr-overview-active')}
  function visibility(){visibilityEpoch++;updates.visibility();modal.visibility();seek.lost();warn.reset();clearTimeout(ageTimer);root.classList.toggle('nr-page-hidden',document.hidden);clearTimeout(timer);gap=true;prev=null;mapRates={rx:null,tx:null};silenceBranches();map.querySelector('.nr-map-flow')?.classList.remove('flow-rx','flow-tx');for(const n of map.querySelectorAll('.nr-flow-metric strong'))n.textContent='—';quick=true;if(!document.hidden){if(displayed&&performance.now()-displayMono>12000){clear();modal.update(null,displayWall,false,false)}ledAccess();namesAccess();refresh()}}
  function ledAccess(){if(dead||document.hidden)return;Promise.resolve().then(()=>updateAccess('ubus','nightfall.relay','ledNight')).then(v=>{if(!dead)night.access(v===true)},()=>{if(!dead)night.access(false)})}
- const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});window.addEventListener('pagehide',dispose);document.addEventListener('visibilitychange',visibility);
+ const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});window.addEventListener('pagehide',pageHide);window.addEventListener('pageshow',pageShow);document.addEventListener('visibilitychange',visibility);
  function refreshHistory(){if(dead||document.hidden||historyBusy||performance.now()-historyAt<historyInterval)return;historyAt=performance.now();historyBusy=true;const epoch=visibilityEpoch;
   Promise.resolve().then(()=>readHistory()).then(historyData,()=>historyData(null)).then(h=>{if(dead||document.hidden||epoch!==visibilityEpoch||!root.isConnected)return;saved=h;graph.history(h);quality.replaceChildren(linkDiag(h,primary(displayed?.links||[])));log.update(h,displayed);wireless.diagnostics(h);modal.history(h);if(displayed)renderSummary(displayed)}).finally(()=>{historyBusy=false;if(epoch!==visibilityEpoch)historyAt=-Infinity});
  }
@@ -1105,10 +1109,10 @@ function setup(){
   summary.replaceChildren(el('dl','nr-quick-grid',[metric('signal','signal',l&&l.four===true?relayT('Сигнал WDS',"WDS signal"):relayT('Сигнал Wi-Fi',"Wi-Fi signal"),v,relayT('дБм',"dBm"),ok(v)?qualityLabel(v):relayT('Нет подтверждения',"Not confirmed"),signalColor(v)),
     metric('ping','pulse',relayT('Пинг шлюза',"Gateway ping"),p&&p.ping==='ok'?p.latency:null,relayT('мс',"ms"),p?.ping==='loss'?relayT('Шлюз не ответил',"Gateway did not respond"):relayT('Последний ответ',"Last response")),
     metric('loss','shield',relayT('Потери',"Loss"),loss,'%',relayT('За последние 5 минут',"Last 5 minutes"))]),
-   el('p','nr-min nr-quick-age',relayT('Последний живой замер: ',"Last live sample: ")+unit(Math.max(0,Math.floor((performance.now()-displayMono)/1000)),relayT('с',"from"))+relayT(' назад'," ago")));
-  setLink(identity(l)?(l.four===true?relayT('WDS в сети',"WDS online"):relayT('Wi-Fi в сети',"Wi-Fi online")):relayT('Нет связи',"Disconnected"),!!identity(l));
+   el('p','nr-min nr-quick-age',relayT('Последний живой замер: ',"Last live sample: ")+unit(Math.max(0,Math.floor((performance.now()-displayMono)/1000)),relayT('с',"s"))+relayT(' назад'," ago")));
+  setLink(identity(l)?(l.four===true?relayT('WDS в сети',"WDS online"):relayT('Wi-Fi в сети',"Wi-Fi online")):l?.status==='unknown'?relayT('Нет свежего замера',"No recent sample"):relayT('Нет связи',"Disconnected"),!!identity(l));
   const quickCells=summary.querySelectorAll('.nr-quick-grid .nr-cell');['signal','ping','loss'].forEach((key,i)=>{const trend=miniTrend(saved,l,key);if(trend)quickCells[i]?.append(trend)});
-  clearTimeout(ageTimer);function age(){if(dead||document.hidden||displayed!==s)return;const ms=Math.max(0,performance.now()-displayMono),n=summary.querySelector('.nr-quick-age'),status=linkState;if(n){n.classList.toggle('stale',ms>12000);}if(n)n.textContent=relayT('Последний живой замер: ',"Last live sample: ")+unit(Math.floor(ms/1000),relayT('с',"from"))+relayT(' назад'," ago")+(ms>12000?relayT(' · данные устарели'," · stale data"):'');if(ms>12000&&status){silenceBranches();setLink(relayT('Нет свежего замера',"No recent sample"),false);map.querySelector('.nr-map-flow')?.classList.remove('connected','flow-rx','flow-tx');for(const n of map.querySelectorAll('.nr-flow-metric strong,.nr-map-band strong'))n.textContent='—';const description=map.querySelector('.nr-map-flow>strong');if(description)description.textContent=relayT('Нет свежих данных',"No recent data");for(const n of summary.querySelectorAll('.nr-quick-grid dd'))n.textContent='—';modal.update(null,displayWall,false,false)}ageTimer=setTimeout(age,1000)}age()
+  clearTimeout(ageTimer);function age(){if(dead||document.hidden||displayed!==s)return;const ms=Math.max(0,performance.now()-displayMono),n=summary.querySelector('.nr-quick-age'),status=linkState;if(n){n.classList.toggle('stale',ms>12000);}if(n)n.textContent=relayT('Последний живой замер: ',"Last live sample: ")+unit(Math.floor(ms/1000),relayT('с',"s"))+relayT(' назад'," ago")+(ms>12000?relayT(' · данные устарели'," · stale data"):'');if(ms>12000&&status){silenceBranches();setLink(relayT('Нет свежего замера',"No recent sample"),false);map.querySelector('.nr-map-flow')?.classList.remove('connected','flow-rx','flow-tx');for(const n of map.querySelectorAll('.nr-flow-metric strong,.nr-map-band strong'))n.textContent='—';const description=map.querySelector('.nr-map-flow>strong');if(description)description.textContent=relayT('Нет свежих данных',"No recent data");for(const n of summary.querySelectorAll('.nr-quick-grid dd'))n.textContent='—';modal.update(null,displayWall,false,false)}ageTimer=setTimeout(age,1000)}age()
  }
  function present(s,record){
   const focused=document.activeElement?.dataset?.detail,focusedBand=document.activeElement?.dataset?.mapBand,primaryLink=primary(s.links);

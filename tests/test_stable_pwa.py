@@ -88,6 +88,24 @@ try:
   opts={'headless':True}
   if args.browser=='chromium' and os.environ.get('CHROMIUM'):opts.update(executable_path=os.environ['CHROMIUM'],args=['--no-sandbox'])
   browser=getattr(pw,args.browser).launch(**opts)
+  if stock:
+   # Isolate the stock section and reproduce ui.showModal's host without RPC.
+   section=login['nightfall-relay'].decode().split('<section hidden>',1)[1].split('</section>',1)[0]
+   for width,mode in [(320,'true'),(1280,'false')]:
+    check=browser.new_page(viewport={'width':width,'height':650})
+    check.set_content(f"""<!doctype html><html data-darkmode="{mode}"><head>
+      <link rel="stylesheet" href="{base}{P}cascade.css">
+      <link rel="stylesheet" href="{base}{P}mobile.css" media="(max-width:854px)">
+      </head><body class="modal-overlay-active"><div id="modal_overlay">
+      <div class="modal login"><h4>Авторизация</h4>{section}</div></div></body></html>""")
+    box=check.locator('.modal.login')
+    assert 'Nightfall Relay' in box.evaluate("e=>getComputedStyle(e,'::before').content")
+    assert box.evaluate('e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth')
+    for item in ['#luci_username','#luci_password','button.important']:
+     field=box.locator(item); assert field.is_visible() and field.bounding_box()['height']>=44
+    assert box.locator('form').get_attribute('method')=='post'
+    assert box.locator('#luci_password').get_attribute('autocomplete')=='current-password'
+    check.close()
   for width in (320,390):
    for theme in ('bootstrap','nightfall-relay'):
     state['theme']=theme;state['signed_in']=False

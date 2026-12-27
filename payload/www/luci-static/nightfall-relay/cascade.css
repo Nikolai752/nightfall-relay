@@ -9,3 +9,48 @@ body{font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;background:
 header{border-bottom:1px solid var(--relay-border);box-shadow:0 3px 15px #1a2c4114}
 #tabmenu{border-radius:12px;background:var(--relay-surface);border:1px solid var(--relay-border);padding:4px 8px;margin-bottom:12px}
 #tabmenu a{border-radius:7px}#tabmenu li.active>a{box-shadow:inset 0 -2px var(--relay-accent)}
+
+/* LuCI Bootstrap creates this dialog. Keep its form, labels, error and submit flow. */
+#modal_overlay:has(> .modal.login){
+ display:flex;flex-direction:column;box-sizing:border-box;
+ padding:clamp(12px,4vw,36px);
+ background:radial-gradient(ellipse at 10% 12%,var(--relay-glow),transparent 65%),
+            radial-gradient(ellipse at 90% 92%,var(--relay-tint),transparent 65%),var(--relay-bg)
+}
+#modal_overlay > .modal.login{
+ box-sizing:border-box;width:100%;max-width:400px;min-width:0;flex:none;
+ margin:auto;padding:clamp(20px,5vw,36px);border:1px solid var(--relay-border);
+ border-radius:20px;background:var(--relay-surface);color:var(--relay-ink);
+ box-shadow:0 20px 60px #10274920,0 3px 10px #1027490d;overflow-wrap:anywhere
+}
+#modal_overlay > .modal.login::before{
+ content:"Nightfall Relay";display:block;padding-top:64px;text-align:center;
+ background:url("logo.svg") center top / 48px 48px no-repeat;
+ font-size:24px;font-weight:650;letter-spacing:-.6px;line-height:1.25
+}
+#modal_overlay > .modal.login > :is(h3,h4){
+ margin:6px 0 24px;padding:0;text-align:center;font-size:15px;font-weight:400;
+ line-height:1.4;color:inherit;opacity:.8;border:0;background:none
+}
+#modal_overlay .login :is(form,.cbi-section,.cbi-section-node,.cbi-value,.cbi-value-field,.cbi-value-title){
+ display:block;box-sizing:border-box;width:100%;min-width:0;max-width:none;
+ float:none;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:start
+}
+#modal_overlay .login .cbi-value{margin:0 0 16px}
+#modal_overlay .login .cbi-value label.cbi-value-title{font-size:14px;font-weight:500;line-height:1.5;margin-bottom:6px;color:inherit}
+#modal_overlay .login input:is([name=luci_username],[name=luci_password]){
+ display:block;box-sizing:border-box;width:100%;min-width:0;max-width:none;
+ font:inherit;font-size:16px;height:44px;padding:8px 12px;color:inherit;
+ background:var(--relay-bg);border:1px solid var(--relay-border);border-bottom-color:var(--relay-accent);
+ border-radius:7px;box-shadow:none;margin:0
+}
+#modal_overlay .login :is(input,button):focus-visible{outline:2px solid var(--relay-accent);outline-offset:2px}
+#modal_overlay .login > hr{display:none}
+#modal_overlay .login > .alert-message{margin:0 0 12px;border-radius:8px;white-space:normal}
+#modal_overlay > .modal.login > button.important{
+ box-sizing:border-box;min-height:44px;border:0;border-radius:8px;font-size:16px!important;
+ font-weight:600;background:var(--relay-accent);color:var(--relay-surface);
+ text-shadow:none;margin:6px 0 0;white-space:normal
+}
+#modal_overlay > .modal.login > button.important:hover{filter:brightness(.93)}
+#modal_overlay > .modal.login > .spinning{margin:24px auto 0}

@@ -7,7 +7,7 @@ function lastHistory(h){return h&&h.state==='ok'&&h.samples.length?h.samples[h.s
 function freshHistory(h){const p=lastHistory(h),age=p?(h.now-p.epoch)*1000+Math.max(0,performance.now()-(h.received??performance.now())):Infinity;return p&&age>=0&&age<=75000?p:null}
 function samePeer(p,l){return !!(p&&p.id&&identity(l)&&p.ifname===l.ifname&&String(p.bssid||'').toLowerCase()===String(l.bssid||'').toLowerCase()&&p.freq===l.mhz)}
 function matchedHistory(h,l){const p=freshHistory(h);return samePeer(p,l)?p:null}
-function pingAttempts(h,p){return p&&p.gateway?h.samples.filter(x=>x.gateway===p.gateway&&(x.ping==='ok'||x.ping==='loss')):[]}
+function pingAttempts(h,p){return p?.id&&p.gateway?h.samples.filter(x=>x.id===p.id&&x.gateway===p.gateway&&(x.ping==='ok'||x.ping==='loss')):[]}
 function qualityLabel(v){return !ok(v)?relayT('Нет подтверждённого сигнала',"No confirmed signal"):v>=-67?relayT('Хорошее соединение',"Good connection"):v>=-78?relayT('Средний сигнал',"Moderate signal"):relayT('Слабый сигнал',"Weak signal")}
 function historyNotice(h){return !h?relayT('Ожидание истории',"Waiting for history"):h.state==='clock'?relayT('Часы изменились · история обновляется',"Clock changed · history is refreshing"):h.state==='invalid'?relayT('История недоступна',"History unavailable"):h.state==='waiting'?relayT('Ожидание фоновых замеров',"Waiting for background samples"):relayT('Нет подтверждённых замеров в этом интервале',"No confirmed samples in this interval")}
 function radioDiag(a,h){
@@ -20,8 +20,9 @@ function assessWds(h,l){
  if(!l||l.four!==true||!h||h.state!=='ok'||!freshHistory(h))return unknown;
  const pts=h.samples.filter(p=>p.epoch>=h.now-3600&&p.epoch<=h.now);
  const own=pts.filter(p=>samePeer(p,l)&&p.state==='up'&&ok(p.signal));
- const last=matchedHistory(h,l),gw=last?.gateway;
- const attempts=own.filter(p=>gw&&p.gateway===gw&&(p.ping==='ok'||p.ping==='loss'));
+ const last=matchedHistory(h,l);
+ // Ping is measured independently of RSSI. Keep replies even if iw omitted signal.
+ const attempts=pingAttempts(h,last).filter(p=>p.state==='up'&&samePeer(p,l));
  const loss=attempts.filter(p=>p.ping==='loss').length;
  const confirmedDown=pts.some(p=>p.state==='down')||h.events.some(e=>e.type==='wds-down'&&e.epoch>=h.now-3600&&e.epoch<=h.now);
  // Require two consecutive weak samples on this peer, not an isolated noisy RSSI.
@@ -64,7 +65,7 @@ function reportText(s,h){
 function linkDiag(h,l){
  const last=matchedHistory(h,l);
  const local=last&&last.gateway;
- const attempts=local?h.samples.filter(p=>p.gateway===local&&(p.ping==='ok'||p.ping==='loss')):[];
+ const attempts=pingAttempts(h,last);
  const lost=attempts.filter(p=>p.ping==='loss').length;
  const v=last&&last.ping==='ok'?relayT('Есть ответ',"Response received"):last&&last.ping==='loss'?relayT('Нет ответа',"No response"):relayT('Нет замера',"No sample");
  const label=last&&last.ping==='ok'?'ok':last&&last.ping==='loss'?'warn':'';

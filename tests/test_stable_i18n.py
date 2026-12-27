@@ -51,6 +51,7 @@ with sync_playwright() as pw:
         expect(pg.get_by_role('heading',name=title)).to_be_visible(timeout=10000)
         expect(pg.get_by_role('button',name='Refresh' if en else 'Обновить',exact=True)).to_be_visible()
         expect(pg.get_by_text('WDS online' if en else 'WDS в сети',exact=False).first).to_be_visible(timeout=10000)
+        assert (' s ago' if en else ' с назад') in pg.locator('.nr-quick-age').inner_text()
         pg.locator('button[data-section=resources]').click()
         dlg=pg.get_by_role('dialog');expect(dlg.get_by_text('CPU' if en else 'Процессор',exact=True).first).to_be_visible()
         expect(dlg.get_by_text('70.5 °C' if en else '70,5 °C',exact=True).first).to_be_visible()

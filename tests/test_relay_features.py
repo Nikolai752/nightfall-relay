@@ -74,6 +74,9 @@ async def main():
    await pg.clock.run_for(62000);path=await pg.locator('.nr-graph .curve').first.get_attribute('d');assert float(re.match(r'M([0-9.]+)',path)[1])<299,path
    await pg.evaluate('visibility(true)');n=await pg.evaluate('m.calls');await pg.clock.run_for(120000);assert n==await pg.evaluate('m.calls')
    await pg.evaluate('visibility(false)');await pg.clock.run_for(100);assert await store.is_disabled()
+   n=await pg.evaluate('m.calls')
+   await pg.evaluate("""()=>{for(const type of ['pagehide','pageshow'])window.dispatchEvent(new PageTransitionEvent(type,{persisted:true}))}""")
+   await pg.clock.run_for(6100);assert await pg.evaluate('m.calls')>=n+2
    assert not errs,errs;await ctx.close()
   await br.close()
  print('PASS: desktop/mobile section modals, snapshot/history updates and no opening RPC, keyboard focus/trap, session ACL, LED edits survive polls and both controls, sanitized report, IPv6 display, custom name, seeker/5min retention and stale samples, no hidden polling')

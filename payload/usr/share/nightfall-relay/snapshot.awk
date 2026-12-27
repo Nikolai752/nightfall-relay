@@ -52,10 +52,11 @@ function leases_read(    f,s,a,m,lines,r,key,ip,name,n){
     if(m in known && known[m]!=name)amb[m]=1;else known[m]=name
   };leasesAvailable=(r==0);close(f)
 }
-function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
+function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok,down){
   cmd="iw dev "d" link 2>/dev/null"
   while((cmd|getline s)>0){fields(s,a)
     if(a[1]=="Connected" && a[2]=="to")b=mac(a[3])
+    else if(a[1]=="Not" && a[2]=="connected.")down=1
     else if(a[1]=="SSID:"){sub(/^[[:space:]]*SSID:[[:space:]]?/,"",s);lssid=substr(s,1,160)}
     else if(a[1]=="freq:")hz=a[2]
     else if(a[1]=="signal:")sg=a[2]
@@ -68,7 +69,7 @@ function link(d,    cmd,s,a,b,sg,rx,tx,rb,tb,secs,lssid,hz,ok){
   if(b && secs==""){
     cmd="iw dev "d" station get "b" 2>/dev/null";while((cmd|getline s)>0){fields(s,a);if(a[1]=="connected"&&a[2]=="time:")secs=a[3]}close(cmd)
   }
-  return "{\"ifname\":"q(d)",\"four\":"(four[d]=="on"?"true":four[d]=="off"?"false":"null")",\"status\":"q(!ok?"unknown":b?"up":"down")",\"bssid\":"str(b)",\"ssid\":"str(lssid)",\"channel\":"num(chan[d])",\"mhz\":"num(hz)",\"width\":"num(wid[d])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"countnum(rb)",\"txBytes\":"countnum(tb)",\"seconds\":"num(secs)"}"
+  return "{\"ifname\":"q(d)",\"four\":"(four[d]=="on"?"true":four[d]=="off"?"false":"null")",\"status\":"q(!ok||(!b&&!down)?"unknown":b?"up":"down")",\"bssid\":"str(b)",\"ssid\":"str(lssid)",\"channel\":"num(chan[d])",\"mhz\":"num(hz)",\"width\":"num(wid[d])",\"signal\":"num(sg)",\"rxPhy\":"num(rx)",\"txPhy\":"num(tx)",\"rxBytes\":"safeoctets(rb)",\"txBytes\":"safeoctets(tb)",\"seconds\":"num(secs)"}"
 }
 function client(m,sg,rx,tx,secs,rb,tb,    ip,name){
  ip=(leaseAuthority && leasesAvailable && !(m in ipAmb) && !(leaseIP[m] in ownerAmb)?leaseIP[m]:"")
