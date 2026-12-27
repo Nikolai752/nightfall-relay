@@ -142,6 +142,18 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  run('install');installed=snap();assert service_state()['running'] and service_state()['enabled']; assert all(installed[k]==v for k,v in before.items());assert (root/'usr/libexec/rpcd/nightfall.relay').stat().st_mode & 0o111
  starts=service_state()['calls'].count('history:start')
  run('install');assert installed==snap();assert service_state()['calls'].count('history:start')==starts
+ # Exercise both exact stable snapshots on full Git checkouts.
+ for rev,manifest in [('06fcc79fec0d5dfe34a6fc86ff61ab035df3bc54','0.1.0'),('ba6527b536f5e4e3dbe3e943e253c8faa9b17315','0.1.0-ba6527b')]:
+  if not (R/'.git').exists() or subprocess.run(['git','cat-file','-e',rev],cwd=R).returncode:continue
+  for line in (R/'upgrade'/(manifest+'.sha256')).read_text().splitlines():
+   checksum,path=line.split()
+   raw=subprocess.check_output(['git','show',rev+':payload/'+path],cwd=R)
+   assert hashlib.sha256(raw).hexdigest()==checksum
+   (root/path).write_bytes(raw)
+  config=root/'etc/nightfall-relay-leds.conf';config.write_text('21 7\n')
+  previous=snap();run('check-upgrade');assert snap()==previous
+  run('upgrade');assert config.read_text()=='21 7\n';config.unlink()
+  assert snap()==installed
  # Disabled, stopped services stay disabled and stopped on same-version reinstall.
  service_change(running=False,registered=False,enabled=False)
  run('install');assert installed==snap();assert not service_state()['enabled'] and not service_state()['running']

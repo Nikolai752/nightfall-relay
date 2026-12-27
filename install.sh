@@ -345,11 +345,12 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
  case "$OLD" in
+  0.1.0) set -- "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-ba6527b.sha256" ;;
   0.1.0-alpha6) set -- "$BASE/upgrade/$OLD.sha256" "$BASE/upgrade/$OLD-signed.sha256" ;;
   0.1.0-alpha18) set -- "$BASE/upgrade/$OLD-owner.sha256" "$BASE/upgrade/$OLD-other.sha256" ;;
   0.1.0-alpha22) set -- "$BASE/upgrade/0.1.0-alpha22-test-a419.sha256" "$BASE/upgrade/0.1.0-alpha22-test-r2.sha256" ;;
