@@ -193,7 +193,7 @@ function merge(    rawline,a,z,l,reason,e,m,firstIndex,i,total,valid){
   else if(first)reason="restart"
   else if(m-z[3]>75)reason="interval"
  }else if(reason=="normal")reason="start"
- a[4]=reason;l=a[1];for(i=2;i<=(23 in a?23:19);i++)l=l"|"a[i];records[++n]=l
+ a[4]=reason;l=a[1];for(i=2;i<=(25 in a?25:23 in a?23:19);i++)l=l"|"a[i];records[++n]=l
  total=0;firstIndex=n;for(i=n;i>=1;i--){split(records[i],z,"|");if(n-i>=121||m-z[3]>3600||total+length(records[i])+1>786432)break;total+=length(records[i])+1;firstIndex=i}
  for(i=firstIndex;i<=n;i++)print records[i]
 }
