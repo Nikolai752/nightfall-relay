@@ -92,7 +92,10 @@ async def main():
    n=await pg.evaluate('m.calls')
    await pg.evaluate("""()=>{for(const type of ['pagehide','pageshow'])window.dispatchEvent(new PageTransitionEvent(type,{persisted:true}))}""")
    await pg.clock.run_for(6100);assert await pg.evaluate('m.calls')>=n+2
-   await pg.evaluate('m.rate=3.25');await pg.clock.run_for(35000)
+   await pg.evaluate('m.rate=3.25')
+   # Close placement mode before polling history; it defers secondary RPCs.
+   await pg.locator('.nr-seek-toggle[aria-pressed=true]').click()
+   await pg.clock.run_for(35000)
    await pg.get_by_role('button',name='Трафик',exact=True).click()
    for period in ('15 мин','1 час','5 мин'):
     await pg.get_by_role('button',name=period,exact=True).click()

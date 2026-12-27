@@ -34,7 +34,7 @@ t,pth,_=fixture();sample=run(pth);t.cleanup()
 # parsed hardware fixture rather than a second UI implementation.
 sample['wirelessOk']=True;sample['system'].update(model='Cudy RE3000',hostname='RE3000',cpuTotal=80000,cpuIdle=65000,uptime=21912)
 link=sample['links'][0];link.update(ifname='phy1-sta0',ssid='Дом · 5 ГГц',signal=-61,rxPhy=720.6,txPhy=648.5,rxBytes=10000000,txBytes=5000000,seconds=9050)
-sample['network'].update(gateway4='192.0.2.1',dhcp='disabled',leases4=None);sample['leds']='good';sample['ledNight']='23 7';sample['ledDetail']='111011011110'
+sample['network'].update(gateway4='192.0.2.1',dhcp='disabled',leases4=None);sample['leds']='good';sample['ledNight']='23 7';sample['ledDetail']='111011011110';sample['system']['routerTime']='09:36'
 aps=[]
 for j,(mhz,channel,n) in enumerate([(2412,1,3),(5180,36,5)]):
  clients=[dict(mac=f'02:00:00:00:{j:02x}:{i+1:02x}',name=['Датчик','Телефон','Планшет','Ноутбук','Телевизор'][i],ip=f'192.0.2.{10+5*j+i}',signal=-63+i,rxPhy=72.2+i*60,txPhy=65+i*60,seconds=2600+i*300) for i in range(n)]
@@ -79,6 +79,9 @@ class State:
   elif obj=='nightfall.relay' and meth in ('history','clientHistory'):
    now=int(time.time());delta=[-61,-62,-63,-64,-63,-61,-59,-58,-60,-62,-59,-61];peer=link['ifname']+'|'+link['bssid']+'|5180'
    rows=[dict(epoch=now-(120-i)*30,uptime=12300+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=delta[i%len(delta)],noise=-95,snr=34,rxPhy=648.5-(i%4)*72.1,txPhy=432.3+(i%4)*72.1,state='up',ping='ok',latency=.5+(i%8)*.1,gateway='192.0.2.1') for i in range(121)]
+   if meth=='history':
+    for i,row in enumerate(rows):
+     row.update(rx=1.5+(i%13)*.45+(i%7)*.7,tx=.3+(i%9)*.14)
    if meth=='clientHistory':
     arg=req['params'][3];m=arg['mac'];target=next((ap for ap in aps if any(c['mac']==m for c in ap['clients'])),aps[1]);cur=target['mhz'];other=2412 if cur==5180 else 5180
     for i,row in enumerate(rows):
@@ -381,6 +384,10 @@ with tempfile.TemporaryDirectory() as td:
      # screenshot animations remain real, not supplied by a separate viewer.
      page.locator('.nr-map-flow.flow-rx.flow-tx').wait_for(timeout=12000)
      page.screenshot(path=str(shots/f'relay-{width}-{mode}.png'),animations='allow')
+     if width==1280 and mode=='light':
+      page.locator('.nr-graph [data-value=traffic]').click()
+      page.locator('.nr-overview-lower').screenshot(path=str(shots/'history.png'),animations='disabled')
+      page.locator('.nr-graph [data-value=signal]').click()
      if width<400:page.screenshot(path=str(shots/f'relay-{width}-{mode}-full.png'),full_page=True,animations='allow')
      if args.gallery and width in (1280,390):
       page.screenshot(path=str(args.gallery/f'{"overview" if width==1280 else "mobile"}-{v.split("-")[-1]}-{mode}.png'),full_page=width==1280,animations='allow')
