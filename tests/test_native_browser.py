@@ -34,7 +34,7 @@ t,pth,_=fixture();sample=run(pth);t.cleanup()
 # parsed hardware fixture rather than a second UI implementation.
 sample['wirelessOk']=True;sample['system'].update(model='Cudy RE3000',hostname='RE3000',cpuTotal=80000,cpuIdle=65000,uptime=21912)
 link=sample['links'][0];link.update(ifname='phy1-sta0',ssid='Дом · 5 ГГц',signal=-61,rxPhy=720.6,txPhy=648.5,rxBytes=10000000,txBytes=5000000,seconds=9050)
-sample['network'].update(gateway4='192.0.2.1',dhcp='disabled',leases4=None);sample['leds']='good';sample['ledNight']='23 7'
+sample['network'].update(gateway4='192.0.2.1',dhcp='disabled',leases4=None);sample['leds']='good';sample['ledNight']='23 7';sample['ledDetail']='111011011110'
 aps=[]
 for j,(mhz,channel,n) in enumerate([(2412,1,3),(5180,36,5)]):
  clients=[dict(mac=f'02:00:00:00:{j:02x}:{i+1:02x}',name=['Датчик','Телефон','Планшет','Ноутбук','Телевизор'][i],ip=f'192.0.2.{10+5*j+i}',signal=-63+i,rxPhy=72.2+i*60,txPhy=65+i*60,seconds=2600+i*300) for i in range(n)]
@@ -244,6 +244,10 @@ with tempfile.TemporaryDirectory() as td:
      # Check responsive arrangement; desktop lower panels are alongside one
      # another and narrow widths stack exactly as in the accepted owner UI.
      a=page.locator('.nr-overview-lower > .nr-graph').bounding_box();b=page.locator('.nr-overview-lower > .nr-map-journal').bounding_box()
+     if width>=1000:
+      plot=page.locator('.nr-graph .nr-plot').bounding_box()
+      foot=page.locator('.nr-graph .nr-chart-foot').bounding_box()
+      assert plot['height']>=179 and a['y']+a['height']-foot['y']-foot['height']<50,(a,plot,foot)
      if width>=1000:assert abs(a['y']-b['y'])<4 and b['x']>a['x']+a['width']-4,(a,b)
      else:assert b['y']>=a['y']+a['height']-4,(a,b)
      assert not errors,errors
