@@ -142,8 +142,8 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  run('install');installed=snap();assert service_state()['running'] and service_state()['enabled']; assert all(installed[k]==v for k,v in before.items());assert (root/'usr/libexec/rpcd/nightfall.relay').stat().st_mode & 0o111
  starts=service_state()['calls'].count('history:start')
  run('install');assert installed==snap();assert service_state()['calls'].count('history:start')==starts
- # Exercise both exact stable snapshots on full Git checkouts.
- for rev,manifest in [('06fcc79fec0d5dfe34a6fc86ff61ab035df3bc54','0.1.0'),('ba6527b536f5e4e3dbe3e943e253c8faa9b17315','0.1.0-ba6527b')]:
+ # Exercise exact stable snapshots on full Git checkouts.
+ for rev,manifest in [('01d4708eb0f464a0c03820e1bac85b5402ca8331','0.1.1'),('06fcc79fec0d5dfe34a6fc86ff61ab035df3bc54','0.1.0'),('ba6527b536f5e4e3dbe3e943e253c8faa9b17315','0.1.0-ba6527b')]:
   if not (R/'.git').exists() or subprocess.run(['git','cat-file','-e',rev],cwd=R).returncode:continue
   for line in (R/'upgrade'/(manifest+'.sha256')).read_text().splitlines():
    checksum,path=line.split()

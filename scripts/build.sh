@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."; v=$(cat VERSION); base="nightfall-relay-$v"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/$base" dist;cp -R payload "$out/$base/payload"
-cp install.sh README.md LICENSE NOTICE.upstream CHANGELOG.md TESTING.md "$out/$base/"
+cp scripts/activate-theme.sh install.sh README.md LICENSE NOTICE.upstream CHANGELOG.md TESTING.md "$out/$base/"
 # Ship only public manuals, never screenshots, fixtures or configuration from a working tree.
 mkdir -p "$out/$base/docs"
 for manual in COMMANDS DEVICE-NAMES UPDATES FAQ PHONE PHONE.en PHONE.zh-CN LOCALIZATION GUIDE.en GUIDE.zh-CN; do

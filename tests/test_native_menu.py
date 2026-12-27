@@ -53,3 +53,44 @@ with tempfile.TemporaryDirectory() as td:
  assert tree()==before
  assert {str(f.relative_to(root)):f.read_bytes() for f in root.rglob('*') if f.is_file() and f!=root/'tmp/nightfall-relay-update/lock'}==initial
  print('PASS: native jsonfilter, exact stock LuCI dispatcher merge, main URL, native route restoration and byte-for-byte unchanged stock files')
+ # Re-run with the actual Bootstrap dependencies and native UCI, never host /etc.
+ for f in ('usr/share/ucode/luci/template/themes/bootstrap','www/luci-static/bootstrap'):
+  shutil.copytree(rootfs/f,root/f,symlinks=True)
+ uci=binary/'uci'
+ uci.write_text('#!/bin/sh\nexec '+loader+' --library-path '+libs+' '+str(rootfs/'sbin/uci')+' "$@"\n');uci.chmod(0o755)
+ config=root/'etc/config/luci';original=config.read_bytes();theme='/luci-static/nightfall-relay'
+ def get(k):
+  return subprocess.check_output([uci,'-q','-c',root/'etc/config','get','luci.'+k],text=True).strip()
+ def active():
+  assert get('main.mediaurlbase')==get('themes.NightfallRelay')==theme
+  assert get('main.lang')=='auto' and get('main.resourcebase')=='/luci-static/resources'
+  for name in ('header','footer','sysauth'):
+   assert (root/'usr/share/ucode/luci/template/themes/nightfall-relay'/(name+'.ut')).is_file()
+  assert 'modal.login' in (root/'www/luci-static/nightfall-relay/cascade.css').read_text()
+ def blocked(action):
+  before=config.read_bytes()
+  q=subprocess.run(['sh','install.sh',action],cwd=d/base,env=env,capture_output=True)
+  assert q.returncode and config.read_bytes()==before,(q.stdout,q.stderr)
+ # A conflicting registration must not overwrite somebody else's theme.
+ config.write_bytes(original.replace(b'config internal themes',b"config internal themes\n\toption NightfallRelay '/luci-static/other'"))
+ blocked('install');config.write_bytes(original)
+ # Force a late UCI failure after payload placement and verify rollback.
+ native=uci.read_text()
+ uci.write_text(native.replace('#!/bin/sh\n','#!/bin/sh\ncase " $* " in *" commit relaytheme "*) exit 7;;esac\n'))
+ blocked('install');assert not (root/'usr/share/nightfall-relay/.tar-managed').exists()
+ uci.write_text(native)
+ install('check');assert config.read_bytes()==original
+ install('install');active()
+ stamp=config.stat().st_mtime_ns;install('install');active();assert config.stat().st_mtime_ns==stamp
+ # Switch the isolated root back to the exact 0.1.1 payload and Bootstrap.
+ config.write_bytes(original)
+ for line in (project/'upgrade/0.1.1.sha256').read_text().splitlines():
+  _,rel=line.split()
+  (root/rel).write_bytes(subprocess.check_output(['git','show','01d4708eb0f464a0c03820e1bac85b5402ca8331:payload/'+rel],cwd=project))
+ install('check-upgrade');assert config.read_bytes()==original
+ install('upgrade');active()
+ # OpenWrt sources the APK defaults in a subshell on the device.
+ config.write_bytes(original)
+ subprocess.run([loader,'--library-path',libs,rootfs/'bin/busybox','ash','-c','. "$1"','ash',d/base/'activate-theme.sh'],env=env,check=True)
+ active()
+ print('PASS native UCI theme activation on install, reinstall, upgrade and APK defaults; collision and rollback')

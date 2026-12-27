@@ -345,7 +345,7 @@ if [ "$ACTION" = upgrade ] || [ "$ACTION" = check-upgrade ];then
  [ -f "$MANAGED" ] || fail 'Обновление возможно только для ранее установленного TAR Relay.'
  OLD=$(cat "$ROOT/usr/share/nightfall-relay/VERSION" 2>/dev/null || :)
  case "$OLD" in
-  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0) ;;
+  0.1.0-alpha[1-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1) ;;
   *) fail "Нет проверенного перехода с версии $OLD; используйте install для новой установки или той же версии.";;
  esac
  ( cd "$BASE/upgrade" && sha256sum -c "$BASE/UPGRADE-SHA256SUMS" >/dev/null ) || fail 'Таблица предыдущих версий повреждена.'
@@ -436,6 +436,8 @@ else
   if ! avail=$(df -k /overlay | awk '$NF=="/overlay" {print $(NF-2);found=1} END{if(!found) exit 1}'); then fail 'Не удалось определить свободное место /overlay.'; fi
   [ "$avail" -ge 512 ] || fail 'Оставьте не менее 512 КиБ свободного /overlay.'
  fi
+ # Validate theme prerequisites before stopping any service. Checks never modify LuCI.
+ RELAY_THEME_CHECK=1 sh "$BASE/activate-theme.sh" || fail 'Проверьте настройки темы LuCI.'
  if [ "$ACTION" = check ] || [ "$ACTION" = check-upgrade ];then
   if [ "$ACTION" = check-upgrade ];then
    printf 'OK: переход %s → %s, точный манифест %s, LuCI и запас места проверены. Изменений нет.\n' "$OLD" "$(cat "$BASE/payload/usr/share/nightfall-relay/VERSION")" "${OLDLIST##*/}"
@@ -544,9 +546,11 @@ else
    names_start || fail 'Не запустилась ранее работавшая синхронизация имён; выполняется откат.'
   fi
  fi
+ # Commit the staged LuCI configuration last, after all fallible service work.
+ RELAY_THEME_CHECK=0 sh "$BASE/activate-theme.sh" || fail 'Не удалось включить тему NightfallRelay. Выполняется откат.'
  ok=1
 fi
 if [ "$ACTION" = remove ] && [ "$lifecycle" = 1 ]; then
  rpc_restart || fail 'Файлы удалены. Не удалось перечитать RPC; проверьте /etc/init.d/rpcd restart.'
 fi
-case "$ACTION" in install|upgrade) if [ "$PRESERVE_STOCK" = 1 ]; then echo 'Обновлено: сохранён штатный обзор. Новая панель: Статус → Nightfall Relay.'; else echo 'Установлено. Войдите в LuCI заново: Статус → Обзор (полная новая страница). Штатный обзор доступен по ссылке. Активная тема и сеть не изменены.'; fi;; remove) echo 'Nightfall Relay удалён. Сетевые настройки не менялись.';; esac
+case "$ACTION" in install|upgrade) if [ "$PRESERVE_STOCK" = 1 ]; then echo 'Обновлено: сохранён штатный обзор. Новая панель: Статус → Nightfall Relay.'; else echo 'Установлено. Войдите в LuCI заново: Статус → Обзор (полная новая страница). Штатный обзор доступен по ссылке. Сетевые настройки сохранены.'; fi;; remove) echo 'Nightfall Relay удалён. Сетевые настройки не менялись.';; esac

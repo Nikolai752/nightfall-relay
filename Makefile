@@ -11,7 +11,7 @@ define Package/luci-app-nightfall-relay
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=Nightfall Relay - local repeater dashboard
-  DEPENDS:=+luci-base
+  DEPENDS:=+luci-base +luci-theme-bootstrap
   PKGARCH:=all
 endef
 define Package/luci-app-nightfall-relay/description
@@ -26,6 +26,8 @@ endef
 define Package/luci-app-nightfall-relay/install
 	$(INSTALL_DIR) $(1)
 	$(CP) ./payload/* $(1)/
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(CP) ./scripts/activate-theme.sh $(1)/etc/uci-defaults/99-nightfall-relay-theme
 	chmod 755 $(1)/usr/libexec/rpcd/nightfall.relay.names $(1)/usr/libexec/nightfall-relay-names-sync $(1)/etc/init.d/nightfall-relay-names-sync $(1)/usr/libexec/rpcd/nightfall.relay $(1)/usr/libexec/nightfall-relay-sampler $(1)/usr/libexec/nightfall-relay-history $(1)/etc/init.d/nightfall-relay-history $(1)/usr/libexec/nightfall-relay-update $(1)/usr/libexec/rpcd/nightfall.relay.update $(1)/etc/init.d/nightfall-relay-update-job $(1)/usr/libexec/nightfall-relay-leds $(1)/etc/init.d/nightfall-relay-leds
 	$(RM) $(1)/usr/share/luci/menu.d/zz-nightfall-relay-overview.json
 	# Standard OpenWrt APK postinst enables/starts every packaged init.d entry,

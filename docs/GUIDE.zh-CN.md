@@ -42,7 +42,7 @@ sh ./install.sh check-upgrade && sh ./install.sh upgrade && cat /usr/share/night
 
 只认可完整匹配的旧版文件清单，包括准确 alpha23 和已知作者 alpha24/25（后两者不是官方签名版本，也不代表已完成硬件测试）。人为修改或混合安装会被拒绝，不要强制绕过或先卸载。常规 TAR 更新保留用户配置、服务运行/自启动状态、名称、CA/配对、更新公钥、LED 定时和 RAM 历史；上游名称缓存会重新建立。普通安装错误会尝试回滚，但突然断电不保证恢复。如果回滚未完成，保留临时备份和日志，不重启、不强制继续。
 
-打开 LuCI **状态 → Nightfall Relay** 或 **概览**，需要时重新登录、刷新。保留 Bootstrap；可选全局主题：在已安装 Bootstrap 的情况下从准确解压包运行 `sh ./install.sh register-theme`，再于系统语言和样式中切换。原生概览可用 `?stock=1` 或 `sh ./install.sh restore-overview` 恢复。完整卸载：先选回原全局主题，再使用与已安装版本完全相同并已验签的归档，运行 `sh ./install.sh remove`。不要手动删除私有文件或其他系统软件包。
+打开 LuCI **状态 → Nightfall Relay** 或 **概览**，需要时重新登录、刷新。请保留 Bootstrap。main 分支的安装程序在安装和升级时会自动注册并选择 NightfallRelay，下次打开登录页即可看到新样式。已发布的 0.1.1 仍需手动注册和选择。原生概览可用 `?stock=1` 或 `sh ./install.sh restore-overview` 恢复。完整卸载：先选回原全局主题，再使用与已安装版本完全相同并已验签的归档，运行 `sh ./install.sh remove`。不要手动删除私有文件或其他系统软件包。
 
 ## SSH 检查与服务管理
 

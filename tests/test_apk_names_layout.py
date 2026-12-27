@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory() as td:
     rules.write_text("INSTALL_DIR := install -d\nCP := cp -fpR\nRM := rm -f\n" + key + body +
                      "\nendef\nall:\n\t$(call Package/" + NAME + "/install," + str(dest) + ")\n")
     subprocess.run(["make", "--silent", "-f", str(rules)], cwd=ROOT, check=True)
+    assert (dest/'etc/uci-defaults/99-nightfall-relay-theme').read_bytes()==(ROOT/'scripts/activate-theme.sh').read_bytes()
     for name in local:
         assert (dest / name).read_bytes() == (ROOT / "payload" / name).read_bytes(), name
     for name in network:
