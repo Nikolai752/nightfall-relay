@@ -21,7 +21,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('stock', nargs='?', type=Path)
 args = parser.parse_args()
 workflow = (R / '.github/workflows/release.yml').read_text()
-assert "tags: ['v*-alpha*', 'v0.1.0']" in workflow
+assert "tags: ['v*-alpha*', 'v0.1.1']" in workflow
 assert 'environment: relay-release' in workflow and 'needs: verify' in workflow
 assert 'github.repository == \'Nikolai752/nightfall-relay\' && github.ref_type == \'tag\'' in workflow
 
@@ -106,7 +106,7 @@ if args[1]=='edit':Path('published').write_text('mock only')
 ''')
     gh.chmod(0o700)
 
-    def scenario(name,v='0.1.0',signed=False):
+    def scenario(name,v='0.1.1',signed=False):
         d = temp/name; d.mkdir(); (d/'dist').mkdir(); (d/'payload/usr/share/nightfall-relay').mkdir(parents=True)
         (d/'VERSION').write_text(v+'\n'); (d/'payload/usr/share/nightfall-relay/VERSION').write_text(v+'\n')
         (d/'CHANGELOG.md').write_text(f'## {v} (fixture)\n\nSynthetic release notes.\n## prior\n')
@@ -128,24 +128,24 @@ if args[1]=='edit':Path('published').write_text('mock only')
     d,e=scenario('stable-verify');run(verify,d,e);run(notes,d,e);assert 'Стабильный подписанный' in (d/'release-notes.md').read_text()
     for key,bad in [('GITHUB_REF_NAME','v0.1.0-alpha25'),('GITHUB_SHA','b'*40)]:run(verify,d,{**e,key:bad},False)
     (d/'payload/usr/share/nightfall-relay/VERSION').write_text('0.1.0-alpha25\n');run(verify,d,e,False)
-    (d/'payload/usr/share/nightfall-relay/VERSION').write_text('0.1.0\n');(d/'dist/extra').write_text('x');run(verify,d,e,False)
+    (d/'payload/usr/share/nightfall-relay/VERSION').write_text('0.1.1\n');(d/'dist/extra').write_text('x');run(verify,d,e,False)
     d,e=scenario('alpha-verify','0.1.0-alpha25');run(verify,d,e);run(notes,d,e);assert 'Тестовый prerelease' in (d/'release-notes.md').read_text()
-    for v in ['0.1.0-alpha0','0.1.0-alpha0001','0.1.0-alpha100000','0.2.0']:
+    for v in ['0.1.0','0.1.0-alpha0','0.1.0-alpha0001','0.1.0-alpha100000','0.2.0']:
         d,e=scenario('invalid-'+v,v);run(verify,d,e,False)
-    for version in ('0.1.0','0.1.0-alpha25'):
+    for version in ('0.1.1','0.1.0-alpha25'):
         d,e=scenario('sign-'+version,version)
         run(sign,d,e,version.endswith('alpha25'))
         (d/'release-key.pub').write_text('fixture public');run(sign,d,e,False)
         (d/'release-key.pub').unlink();run(sign,d,{**e,'RELAY_SIGNING_KEY_B64':'not-a-real-key'},False)
     d,e=scenario('unsigned-stable');run(publish,d,e,False);assert not (d/'gh.log').exists()
     d,e=scenario('partial-stable',signed=True);(d/'dist/latest.json.sig').unlink();run(publish,d,e,False);assert not (d/'gh.log').exists()
-    for name,v,signed,annotated in [('stable-lightweight','0.1.0',True,False),('stable-annotated','0.1.0',True,True),('alpha-signed','0.1.0-alpha25',True,False),('alpha-manual','0.1.0-alpha25',False,False)]:
+    for name,v,signed,annotated in [('stable-lightweight','0.1.1',True,False),('stable-annotated','0.1.1',True,True),('alpha-signed','0.1.0-alpha25',True,False),('alpha-manual','0.1.0-alpha25',False,False)]:
         d,e=scenario(name,v,signed);run(notes,d,e);run(publish,d,{**e,'ANNOTATED':'1' if annotated else '0'})
         calls=[json.loads(line) for line in (d/'gh.log').read_text().splitlines()]
         create=next(x for x in calls if x[:2]==['release','create']);edit=next(x for x in calls if x[:2]==['release','edit'])
         assert '--verify-tag' in create and '--draft' in create and '--latest=false' in create
-        pre='false' if v=='0.1.0' else 'true';assert '--prerelease='+pre in create and '--prerelease='+pre in edit
-        assert '--draft=false' in edit and ('--latest=true' if v=='0.1.0' else '--latest=false') in edit
+        pre='false' if v=='0.1.1' else 'true';assert '--prerelease='+pre in create and '--prerelease='+pre in edit
+        assert '--draft=false' in edit and ('--latest=true' if v=='0.1.1' else '--latest=false') in edit
         assert len([x for x in create if x.startswith('dist/')]) == (6 if signed else 2)
         assert (d/'published').is_file()
     for failure in ('MOVED_TAG','LATE_MOVE','DUPLICATE','CORRUPT','EXTRA'):

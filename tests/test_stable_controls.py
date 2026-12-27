@@ -20,7 +20,7 @@ with sync_playwright() as pw:
    if(spec.object==='system'){if(spec.method!=='reboot'||args.length)throw Error('wrong reboot signature');model.count++;return {}}
    if(spec.method==='snapshot')return structuredClone(data);if(spec.object==='nightfall.relay.names')return {ok:true,manual:{},upstream:{},now:1893456000};
    if(spec.method==='history'||spec.method==='clientHistory')return {version:1,state:'ok',now:1893456000,samples:[],events:[],radios:[]};
-   if(spec.method==='status')return {state:model.updating?'installing':'current',configured:true,canUpdate:true,current:'0.1.0'};
+   if(spec.method==='status')return {state:model.updating?'installing':'current',configured:true,canUpdate:true,current:'0.1.1'};
    throw Error('unexpected RPC '+spec.method);
   }},{env:{lang:'ru'},resource:n=>'/luci-static/resources/'+n,url:n=>'/cgi-bin/luci/'+n});document.querySelector('main').append(v.render())}''',[js,snapshot,allowed])
   pg.get_by_text('Обновлено',exact=False).wait_for()

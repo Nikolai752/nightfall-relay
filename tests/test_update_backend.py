@@ -18,7 +18,7 @@ assert not stable_from or not (previous or variant)
 v0='0.1.0-'+stable_from if stable_from else ('0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16'))
 target=(R/'VERSION').read_text().strip()
 v1=target if variant or stable_from else '0.1.0-alpha17'
-assert not stable_from or v1=='0.1.0', 'Stable migration tests require the actual stable candidate'
+assert not stable_from or v1=='0.1.1', 'Stable migration tests require the actual stable candidate'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -220,7 +220,7 @@ else:raise SystemExit(4)
  signed=json.loads(orig);signed['expires']=int(time.time())-10;signed['issued']=signed['expires']-60;resign(signed);assert recheck(False)['error']==('manifest_invalid' if previous else 'manifest_expired');resetmeta()
  for ver in (v0,'0.1.0-alpha5'):
   signed=json.loads(orig);signed['version']=ver;resign(signed);assert recheck()['state']=='current'
- resetmeta();(app/'VERSION').write_text('0.1.0\n');assert recheck()['state']=='current';(app/'VERSION').write_text(v0+'\n')
+ resetmeta();(app/'VERSION').write_text(v1+'\n');assert recheck()['state']=='current';(app/'VERSION').write_text(v0+'\n')
  # Local rollback after a normal install failure: unchanged original files and version.
  assert recheck()['state']=='available'
  if stable_from:
