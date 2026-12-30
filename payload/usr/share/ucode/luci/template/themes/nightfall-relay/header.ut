@@ -45,6 +45,40 @@
   n.style.left=((parseFloat(n.style.left)||0)+nx-r.left)+'px';
   n.style.top=((parseFloat(n.style.top)||0)+ny-r.top)+'px';
  });
+ // Stock dropdown positioning uses its scroll parent's bounds, which can
+ // extend below the actual viewport. Correct only an overflowing open list
+ // after LuCI's own placement (including its 100 ms touch scroll animation).
+ // LuCI keeps ownership of item interaction, scrolling, focus and close.
+ function fitDropdown(sb) {
+  const ul=sb.querySelector(':scope > ul.dropdown');
+  if(!sb.hasAttribute('open')||!ul)return;
+  const vv=window.visualViewport,y=vv?.offsetTop||0,h=vv?.height||innerHeight;
+  const top=y+4,bottom=y+h-4,r=ul.getBoundingClientRect();
+  if(r.top>=top&&r.bottom<=bottom)return;
+  const anchor=sb.getBoundingClientRect(),above=Math.max(0,anchor.top-top),below=Math.max(0,bottom-anchor.bottom);
+  if(anchor.bottom<=top||anchor.top>=bottom)return;
+  const flip=above>below,limit=parseFloat(ul.style.maxHeight)||Infinity;
+  ul.style.maxHeight=Math.max(1,Math.min(limit,flip?above:below))+'px';
+  ul.style.top=flip?'auto':sb.offsetHeight+'px';
+  ul.style.bottom=flip?sb.offsetHeight+'px':'auto';
+ }
+ new MutationObserver(records=>{
+  for(const {target:sb} of records){
+   if(!sb.matches('.cbi-dropdown[open]'))continue;
+   if('ontouchstart'in window)setTimeout(()=>requestAnimationFrame(()=>fitDropdown(sb)),120);
+   else requestAnimationFrame(()=>requestAnimationFrame(()=>fitDropdown(sb)));
+  }
+ }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ let fitFrame=0;
+ function refitDropdown(e) {
+  if(e.target.closest?.('.cbi-dropdown > ul.dropdown'))return; // Preserve list scrolling.
+  const sb=document.querySelector('.cbi-dropdown[open]');
+  if(!sb||fitFrame)return;
+  fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitDropdown(sb)});
+ }
+ document.addEventListener('scroll',refitDropdown,true);
+ window.addEventListener('resize',refitDropdown);
+ window.visualViewport?.addEventListener('resize',refitDropdown);
  const ru = !root.lang || /^ru(?:-|$)/i.test(root.lang);
  const t=(r,e)=>ru?r:e;
  const button = (label, cls) => { const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;return b; };
