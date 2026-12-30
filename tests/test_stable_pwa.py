@@ -94,12 +94,14 @@ try:
    section=login['nightfall-relay'].decode().split('<section hidden>',1)[1].split('</section>',1)[0]
    for width,mode in [(320,'true'),(1280,'false')]:
     check=browser.new_page(viewport={'width':width,'height':650})
-    check.set_content(f"""<!doctype html><html data-darkmode="{mode}"><head>
+    check.set_content(f"""<!doctype html><html data-darkmode="{mode}" data-nr-shell-material="glass"><head>
       <link rel="stylesheet" href="{base}{P}cascade.css">
+      <link rel="stylesheet" href="{base}{P}glass.css">
       <link rel="stylesheet" href="{base}{P}mobile.css" media="(max-width:854px)">
       </head><body class="modal-overlay-active"><div id="modal_overlay">
       <div class="modal login"><h4>Авторизация</h4>{section}</div></div></body></html>""")
     box=check.locator('.modal.login')
+    assert 'blur(' in box.evaluate("n=>getComputedStyle(n).backdropFilter||getComputedStyle(n).webkitBackdropFilter")
     assert 'Nightfall Relay' in box.evaluate("e=>getComputedStyle(e,'::before').content")
     assert box.evaluate('e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth')
     for item in ['#luci_username','#luci_password','button.important']:
@@ -111,6 +113,7 @@ try:
    for theme in ('bootstrap','nightfall-relay'):
     state['theme']=theme;state['signed_in']=False
     context=browser.new_context(viewport={'width':width,'height':844},locale='en-US',color_scheme='dark',is_mobile=True,has_touch=True)
+    context.add_init_script("try {localStorage.setItem('nightfall-relay:material','glass')} catch {}")
     page=context.new_page();external=[]
     page.on('request',lambda r:external.append(r.url) if not r.url.startswith(base+'/') else None)
     count=len(state['requests']);page.goto(base+P+'app.html?v=1')
@@ -130,6 +133,9 @@ try:
     assert all(m=='GET' and urlsplit(p).path.startswith(P) for m,p in state['requests'][count:]),state['requests'][count:]
     page.get_by_role('link',name='Open Nightfall Relay').click();page.wait_for_url(base+E)
     assert page.locator('input[name=luci_password]').count()==1
+    if args.stock:
+     assert (page.locator('html').get_attribute('data-nr-shell-material')=='glass')==(theme=='nightfall-relay')
+     assert page.locator('#nr-glass-css').count()==int(theme=='nightfall-relay')
     assert page.locator('[data-nr-web-app]').count()==0
     # The fixture alone changes auth state; no PWA code sees or stores a password.
     state['signed_in']=True;page.reload();page.wait_for_selector('html.nr-pwa-dashboard',state='attached')

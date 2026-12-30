@@ -126,6 +126,7 @@ const icons={
  pulse:['M3 12h4l3-7 4 14 3-7h4'], shield:['M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z','M8.5 12l2.5 2.5 4.5-5'],
  grid:['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
  bulb:['M9 18h6M10 21h4','M12 3a6 6 0 0 0-3 11c.6.6 1 1.3 1 2h4c0-.7.4-1.4 1-2a6 6 0 0 0-3-11z'],
+ layers:['M12 3 2.5 8 12 13 21.5 8 12 3z','M3 12l9 5 9-5M3 16l9 5 9-5'],
  menu:['M4 7h16M4 12h16M4 17h16']
 };
 function icon(name,cl){const svg=sv('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'nr-icon '+(cl||'')});for(const d of icons[name]||icons.info)svg.append(sv('path',{d}));return svg}

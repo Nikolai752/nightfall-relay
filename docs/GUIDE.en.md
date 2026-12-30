@@ -4,6 +4,12 @@
 
 Nightfall Relay is a lightweight native LuCI dashboard for an OpenWrt repeater/access point, not firmware or a replacement for the main Nightfall router theme. It monitors local WDS/AP links, clients, RSSI/PHY, LAN gateway latency and loss, passive radio survey, and system resources. The Windows 11 Fluent-style interface retains the owner's design, with separate detail windows, light/dark palettes, visible history gaps and animations driven only by fresh byte-counter deltas. Russian and English UI are available. The project is authored and maintained by **Nikolai752 (YaFokusnik)** with contributions from Codex (Apache-2.0). Previous gallery screenshots use synthetic alpha22 data, not a physical 0.1.1 device.
 
+## Liquid Glass (in development, not in 0.1.1)
+
+Press **Glass** beside the dashboard colour selector; press again for Fluent. Light, dark and automatic colour selection work independently. This choice is stored only in this browser; switching does not affect the router, cards or RAM history. With the optional **NightfallRelay** LuCI theme the native menu and sign-in form share the material; with other LuCI themes it is confined to the Relay dashboard. Reduced transparency, increased contrast and browsers without backdrop blur use opaque surfaces.
+
+[Light desktop](screenshots/glass-after-light-1280.webp) · [Dark desktop](screenshots/glass-after-dark-1280.webp) · [Phone](screenshots/glass-after-light-390.webp) · [Resources dialog](screenshots/glass-resources-dark-390.webp). Actual LuCI interface with synthetic data.
+
 ## Get started safely
 
 Use OpenWrt 25.12.x with ucode LuCI, root SSH, sufficient `/overlay` and RAM, existing `jsonfilter` and `iw` for wireless measurements. Minimum installer reserve is 512 KiB overlay; actual package/transaction checks still apply. `flock`, `usign`, `curl` with valid TLS CA and correct router time are needed for corresponding optional functions. Never install on the main WR router by mistake. Do not mix TAR and experimental APK formats. If upgrading firmware (sysupgrade), first make a private local OpenWrt backup; the app may require reinstallation.

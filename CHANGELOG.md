@@ -2,6 +2,12 @@
 
 Nightfall Relay — приложение LuCI, не прошивка устройства. Версии alpha ниже экспериментальные.
 
+## В разработке · Unreleased · 未发布
+
+- RU: Переключатель «Стекло» в панели Relay. Цветовой режим выбирается отдельно; Fluent остаётся по умолчанию. Окно входа и меню получают такое же оформление только при выбранной теме NightfallRelay. Службы и данные не меняются.
+- EN: Optional Liquid Glass for the Relay dashboard, independently of its colour mode. Fluent remains the default. The native menu and login match only in the NightfallRelay LuCI theme. No service or data changes.
+- 中文：Relay 面板可选液态玻璃样式，与配色选择独立；默认仍为 Fluent。仅在使用 NightfallRelay 主题时为 LuCI 菜单和登录窗口应用相同样式。服务及数据不变。
+
 ## 0.1.1 (стабильный выпуск)
 
 ### Русский

@@ -72,6 +72,7 @@ usr/share/ucode/luci/template/themes/nightfall-relay/footer.ut
 usr/share/ucode/luci/template/themes/nightfall-relay/sysauth.ut
 www/luci-static/nightfall-relay/cascade.css
 www/luci-static/nightfall-relay/dashboard.css
+www/luci-static/nightfall-relay/glass.css
 www/luci-static/nightfall-relay/mobile.css
 www/luci-static/nightfall-relay/logo.svg
 www/luci-static/nightfall-relay/logo_48.png

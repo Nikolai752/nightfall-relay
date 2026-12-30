@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Liquid Glass. Opt-in, local, no wallpaper downloads, animation or new polls.
+ * A quiet, static aurora behind distinct planes. The fallback is solid first.
+ */
+html[data-nr-shell-material="glass"],
+body.nr-overview-active:has(.nr[data-material="glass"]), .nr[data-material="glass"]{
+ --ng-floor:#e7edf9;--ng-paper:#f7faff;--ng-solid:#e8eff9;--ng-ink:#172a46;--ng-muted:#435875;
+ --ng-ice:#c0e9f4;--ng-iris:#c9c7ef;--ng-ribbon:#dae5ff;--ng-water:#b8d8f6;
+ --ng-stroke:#95a9c5;--ng-rim:#ffffffd9;--ng-shade:#33538222;--ng-pane:#f7fbffa6;--ng-nested:#ffffff68;
+ --ng-pop:#f4f8ffd9;--ng-accent:#124e8b;--ng-pressed:#d4e6ff;--ng-scrim:#172f4f5c;
+ --ng-scene:radial-gradient(ellipse 75% 30rem at 5% 1%,var(--ng-ice),transparent 79%),
+            radial-gradient(ellipse 70% 31rem at 98% 17%,var(--ng-iris),transparent 80%),
+            radial-gradient(ellipse 72% 25rem at 28% 78%,var(--ng-ribbon),transparent 82%),
+            linear-gradient(146deg,var(--ng-floor) 0%,var(--ng-water) 55%,var(--ng-floor) 95%);
+ --ng-hairline:inset 0 1px 0 var(--ng-rim),inset 1px 0 0 color-mix(in srgb,var(--ng-rim) 40%,transparent);
+ --ng-depth:var(--ng-hairline),0 9px 28px -11px var(--ng-shade);
+ --ng-surface:var(--ng-paper);--ng-overlay:var(--ng-paper);--ng-mini:var(--ng-solid);--ng-filter:none;
+}
+html[data-nr-shell-material="glass"][data-darkmode="true"],
+body.nr-overview-active:has(.nr[data-material="glass"][data-theme="dark"]), .nr[data-material="glass"][data-theme="dark"]{
+ --ng-floor:#10192d;--ng-paper:#192a41;--ng-solid:#26364b;--ng-ink:#f3f6ff;--ng-muted:#c6d6e8;
+ --ng-ice:#124357;--ng-iris:#403964;--ng-ribbon:#183c5b;--ng-water:#1e2c48;
+ --ng-stroke:#667994;--ng-rim:#c6e7ff40;--ng-shade:#050d20a6;--ng-pane:#15243b99;--ng-nested:#e1eeff0e;
+ --ng-pop:#172840de;--ng-accent:#afe4ff;--ng-pressed:#2e4663;--ng-scrim:#030b1a77;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ @media screen and (forced-colors:none) and (prefers-contrast:no-preference){
+  html[data-nr-shell-material="glass"],
+  body.nr-overview-active:has(.nr[data-material="glass"]), .nr[data-material="glass"]{
+   --ng-surface:var(--ng-pane);--ng-overlay:var(--ng-pop);--ng-mini:var(--ng-nested);--ng-filter:blur(16px) saturate(135%);
+  }
+ }
+}
+/* Unsupported preference queries do not disable the opaque fallback above. */
+@media (prefers-reduced-transparency:reduce),(forced-colors:active),(prefers-contrast:more),print{
+ html[data-nr-shell-material="glass"],body.nr-overview-active:has(.nr[data-material="glass"]),.nr[data-material="glass"]{
+  --ng-surface:var(--ng-paper);--ng-overlay:var(--ng-paper);--ng-mini:var(--ng-solid);--ng-filter:none;
+  --ng-scene:var(--ng-floor);--ng-depth:none;--ng-hairline:none;
+ }
+}
+html[data-nr-shell-material="glass"] body,body.nr-overview-active:has(.nr[data-material="glass"]){
+ background:var(--ng-scene);color:var(--ng-ink);
+}
+.nr[data-material="glass"]{
+ --ink:var(--ng-ink);--dim:var(--ng-muted);--acc:var(--ng-accent);--edge:color-mix(in srgb,var(--ng-stroke) 64%,transparent);
+ background:transparent;border-color:transparent;box-shadow:none;
+}
+/* Only visible major planes blur. Avoid a compositing layer on every metric,
+ * chart, client or button. No blur on the backdrop of an already-glass dialog. */
+.nr[data-material="glass"]>.nr-card,
+.nr[data-material="glass"]>:is(.nr-overview-lower,.nr-secondary-grid)>.nr-card,
+.nr[data-material="glass"] .nr-dialog{
+ background:var(--ng-surface);border:1px solid var(--edge);
+ border-top-color:color-mix(in srgb,var(--ng-rim) 65%,var(--ng-stroke));box-shadow:var(--ng-depth);
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter);
+}
+.nr[data-material="glass"]>.nr-map-hero,.nr[data-material="glass"] .nr-dialog{border-radius:20px}
+.nr[data-material="glass"] .nr-map-hero::before{opacity:.42}
+.nr[data-material="glass"] .nr-map-hero>.nr-quick-summary,
+.nr[data-material="glass"] .nr-dialog :is(.nr-card,.nr-dialog-chart,.nr-modal-map),
+.nr[data-material="glass"] :is(.nr-map-band,.nr-shortcuts a,.nr-led-plan){
+ background:var(--ng-mini);border-color:var(--edge);box-shadow:var(--ng-hairline)
+}
+.nr[data-material="glass"] .nr-top .nr-control,
+.nr[data-material="glass"] :is(.nr-control,.nr-segments button,.nr-event-filters button,.nr-hint summary){
+ background-color:var(--ng-mini);border-color:var(--edge);color:var(--ng-ink);box-shadow:var(--ng-hairline)
+}
+.nr[data-material="glass"] :is(.nr-control,.nr-map-band,.nfr-section-trigger,.nr-shortcuts a):not(:disabled):hover{
+ border-color:var(--ng-accent)
+}
+.nr[data-material="glass"] .nr-top .nr-material[aria-pressed=true],
+.nr[data-material="glass"] :is(.nr-control,.nr-segments button,.nr-event-filters button)[aria-pressed=true]{
+ color:var(--ng-accent);background:var(--ng-pressed);border-color:var(--ng-accent);box-shadow:var(--ng-hairline)
+}
+.nr[data-material="glass"] select option{background:var(--ng-paper);color:var(--ng-ink)}
+.nr[data-material="glass"] .nr-dialog{background:var(--ng-overlay);color:var(--ng-ink);box-shadow:var(--ng-hairline),0 20px 60px var(--ng-shade)}
+.nr[data-material="glass"] .nr-dialog::backdrop{background:var(--ng-scrim)}
+/* Sticky headings cover scrolling content instead of double-printing text. */
+.nr[data-material="glass"] .nr-dialog-head{background:var(--ng-paper);color:var(--ng-ink)}
+.nr[data-material="glass"] .nr-segments{background:var(--ng-mini);border-color:var(--edge)}
+.nr[data-material="glass"] .nr-hint[open] p{background:var(--ng-overlay);border-color:var(--edge);color:var(--ng-ink);box-shadow:var(--ng-depth)}
+/* A fullscreen phone sheet keeps its native square edges and safe-area bounds. */
+@media(max-width:650px){.nr[data-material="glass"] .nr-dialog:not(.nr-update-dialog){border-radius:0;border:0}}
+.nr[data-material="glass"] .nr-plotbox{border-radius:10px}
+.nr[data-material="glass"] :focus-visible{outline:2px solid var(--ng-accent);outline-offset:2px}
+html[data-nr-shell-material="glass"] #maincontent .cbi-section,
+html[data-nr-shell-material="glass"] #tabmenu,
+html[data-nr-shell-material="glass"] #modal_overlay>.modal,
+body.nr-overview-active:has(.nr[data-material="glass"])>header>#topmenu .dropdown-menu,
+html[data-nr-shell-material="glass"] header #topmenu .dropdown-menu{
+ background:var(--ng-overlay);color:var(--ng-ink);border-color:var(--ng-stroke);box-shadow:var(--ng-depth);
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+html[data-nr-shell-material="glass"] #maincontent .cbi-section .cbi-section{
+ background:var(--ng-mini);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none
+}
+html[data-nr-shell-material="glass"] #modal_overlay:has(>.modal.login){background:var(--ng-scene)}
+html[data-nr-shell-material="glass"] #modal_overlay>.modal.login,
+html[data-nr-shell-material="glass"] #modal_overlay>.modal.login :is(input[type=text],input[type=password]){
+ color:var(--ng-ink);border-color:var(--ng-stroke)
+}
+html[data-nr-shell-material="glass"] #modal_overlay>.modal.login :is(input[type=text],input[type=password]){background:var(--ng-mini)}
+html[data-nr-shell-material="glass"] body>header,
+body.nr-overview-active:has(.nr[data-material="glass"])>header{
+ isolation:isolate;background:transparent;color:var(--ng-ink);border-bottom-color:var(--ng-stroke);box-shadow:0 3px 14px var(--ng-shade);
+}
+/* Sibling glass behind the navigation, not a filter on its ancestor:
+ * real dropdowns keep sampling the page instead of an already-flat header. */
+html[data-nr-shell-material="glass"] body>header::before,
+body.nr-overview-active:has(.nr[data-material="glass"])>header::before{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:var(--ng-surface);
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+@media(max-width:650px){.nr[data-material="glass"]>.nr-map-hero{border-radius:16px}}
+@media(forced-colors:active){.nr[data-material="glass"] .nr-material[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}

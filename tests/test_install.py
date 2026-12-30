@@ -151,6 +151,12 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
    assert hashlib.sha256(raw).hexdigest()==checksum
    (root/path).write_bytes(raw)
   config=root/'etc/nightfall-relay-leds.conf';config.write_text('21 7\n')
+  # The reconstructed old release never shipped the new glass theme asset.
+  # Leaving it alongside old files must still reject a mixed installation.
+  glass_asset=root/'www/luci-static/nightfall-relay/glass.css'
+  assert glass_asset.is_file()
+  mixed=snap();run('check-upgrade',False);assert snap()==mixed
+  glass_asset.unlink()
   previous=snap();run('check-upgrade');assert snap()==previous
   run('upgrade');assert config.read_text()=='21 7\n';config.unlink()
   assert snap()==installed

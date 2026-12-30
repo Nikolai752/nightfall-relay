@@ -774,3 +774,12 @@ html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:h
 .nr .nr-night .nr-led-choice{display:flex;align-items:center;gap:9px;min-height:36px;margin:0;padding:4px 0;cursor:pointer;font-size:13px}
 .nr .nr-led-choice input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--acc);margin:0}
 .nr .nr-led-choice small{color:var(--dim);margin-left:auto}
+
+/* The material switch is independent of the existing automatic/day/night palette. */
+.nr .nr-top .nr-material{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;white-space:nowrap}
+.nr .nr-material .nr-icon{width:17px;height:17px}
+@media(max-width:370px){
+ .nr .nr-top .nr-controls{flex-wrap:wrap}
+ .nr .nr-top .nr-controls>select{min-width:100px}
+ .nr .nr-top .nr-material{padding-inline:7px;gap:4px}
+}

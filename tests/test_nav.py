@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real OpenWrt Bootstrap menu generator/CSS in a local browser fixture.
 Only the LuCI transport/menu tree and board snapshot are synthetic."""
-import asyncio, pathlib, os
+import asyncio, pathlib, os, re
 from playwright.async_api import async_playwright
 from test_snapshot import fixture, run, R
 root=pathlib.Path(os.environ.get('RELAY_STOCK_ROOT','/tmp/nightfall-relay-lab'))
@@ -35,7 +35,7 @@ async def main():
   for viewport,mode in [((1280,900),'light'),((1280,900),'dark'),((390,844),'light'),((320,700),'dark')]:
    ctx=await br.new_context(viewport={'width':viewport[0],'height':viewport[1]},color_scheme=mode,has_touch=viewport[0]<=650)
    pg=await ctx.new_page();errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
-   await pg.set_content('<style>'+vendor+'</style><style media="only screen and (max-device-width:854px)">'+mobile+'</style><style id="nr-css" data-relay-ui="'+(R/'VERSION').read_text().strip()+'">'+dashboard+'</style>'+native_shell)
+   await pg.set_content('<style>'+vendor+'</style><style media="only screen and (max-device-width:854px)">'+mobile+'</style><style id="nr-css" data-relay-ui="'+re.search(r"const uiRevision='([^']+)'",(R/'src/ui/70-updates.js').read_text()).group(1)+'">'+dashboard+'</style>'+native_shell)
    await pg.evaluate("mode=>document.documentElement.setAttribute('data-darkmode',String(mode==='dark'))",mode)
    await pg.evaluate(boot,{'data':data,'native':native,'view':view})
    await pg.locator('header .nr-nav-mark').wait_for();await pg.wait_for_timeout(100);assert not errors,errors

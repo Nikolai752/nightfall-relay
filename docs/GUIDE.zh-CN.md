@@ -4,6 +4,12 @@
 
 Nightfall Relay 是 OpenWrt 中继器/接入点的轻量原生 LuCI 应用，不是固件，也不替换主路由 Nightfall 主题。监测本地 WDS/AP、连接客户端、RSSI/PHY、LAN 网关延迟和丢包、被动频道统计及系统资源。保留作者 Windows 11 Fluent 风格设计，具备详情弹窗、浅色/深色、真实历史缺口和只根据最新字节计数差值显示的动态线路。界面支持俄语及英语。项目作者及维护者为 **Nikolai752 (YaFokusnik)**，Codex 参与开发，采用 Apache-2.0 许可证。旧图库截图为 alpha22 合成数据，不代表 0.1.1 实体设备验证。
 
+## 液态玻璃（开发中，0.1.1 尚未包含）
+
+在面板顶部的配色选择器旁点击 **Glass（玻璃）**，再次点击即可恢复 Fluent。浅色、深色和跟随系统的选项不受影响。此设置仅保存在当前浏览器中，不会更改路由器、卡片或内存中的历史数据。选用 **NightfallRelay** 作为 LuCI 主题时，原生菜单和登录窗口也使用此样式；使用其他 LuCI 主题时，仅 Relay 面板受影响。系统要求降低透明度、提高对比度或浏览器不支持背景模糊时，界面使用不透明背景。
+
+[桌面浅色](screenshots/glass-after-light-1280.webp) · [桌面深色](screenshots/glass-after-dark-1280.webp) · [手机](screenshots/glass-after-light-390.webp) · [资源窗口](screenshots/glass-resources-dark-390.webp)。截图为真实 LuCI 界面，使用模拟数据。
+
 ## 安全安装
 
 使用 OpenWrt 25.12.x、ucode LuCI、root SSH、足够 `/overlay` 与内存，Wi-Fi 数据需 `iw`，路由检查需 `jsonfilter`。安装程序保留至少 512 KiB overlay，仍需实际空间/事务检查。相应可选功能需要 `flock`、`usign`、`curl`、有效 TLS CA 和正确系统时钟。请在中继器而不是主路由上操作；不要混用 TAR 和实验性 APK。升级系统固件 sysupgrade 属于另一过程，需要先在本地安全保存 OpenWrt 私有备份，可能需要重装应用。
