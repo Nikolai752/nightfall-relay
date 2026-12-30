@@ -12,6 +12,8 @@ Nightfall Relay 是 OpenWrt 中继器/接入点的轻量原生 LuCI 应用，不
 
 与主路由主题对比：[浅色](screenshots/glass-vs-nightfall-light.webp) · [深色](screenshots/glass-vs-nightfall-dark.webp) · [手机](screenshots/glass-vs-nightfall-phone.webp)。
 
+已发布的 0.1.1 中找不到 **Glass（玻璃）** 按钮是正常的，这项更改尚未发布。即使在包含此功能的版本中，使用其他全局 LuCI 主题时，菜单和登录页也会保留原主题样式。小型 TAR 不包含图片，可查看[在线截图](https://github.com/Nikolai752/nightfall-relay/tree/12c307b11a8dfcf02f0bf9783f169084b2c62954/docs/screenshots)。
+
 [桌面浅色](screenshots/glass-after-light-1280.webp) · [桌面深色](screenshots/glass-after-dark-1280.webp) · [手机](screenshots/glass-after-light-390.webp) · [资源窗口](screenshots/glass-resources-dark-390.webp)。截图为真实 LuCI 界面，使用模拟数据。
 
 ## 安全安装

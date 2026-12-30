@@ -12,6 +12,8 @@ The [main theme’s Liquid Glass preset](https://github.com/Nikolai752/nightfall
 
 Beside the main theme: [light](screenshots/glass-vs-nightfall-light.webp) · [dark](screenshots/glass-vs-nightfall-dark.webp) · [phone](screenshots/glass-vs-nightfall-phone.webp).
 
+No **Glass** button in published 0.1.1? That is expected: this is an unreleased change. Even in a build that includes it, a different global LuCI theme will keep its own menus and sign-in form. The [online screenshot gallery](https://github.com/Nikolai752/nightfall-relay/tree/12c307b11a8dfcf02f0bf9783f169084b2c62954/docs/screenshots) also works when reading the small TAR, which ships without images.
+
 [Light desktop](screenshots/glass-after-light-1280.webp) · [Dark desktop](screenshots/glass-after-dark-1280.webp) · [Phone](screenshots/glass-after-light-390.webp) · [Resources dialog](screenshots/glass-resources-dark-390.webp). Actual LuCI interface with synthetic data.
 
 ## Get started safely

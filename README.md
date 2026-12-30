@@ -74,6 +74,8 @@ Nightfall Relay добавляет собственный обзор в **Ста
 
 Сравнение с основной темой: [светлая](docs/screenshots/glass-vs-nightfall-light.webp) · [тёмная](docs/screenshots/glass-vs-nightfall-dark.webp) · [телефон](docs/screenshots/glass-vs-nightfall-phone.webp).
 
+Если в 0.1.1 кнопки нет или на устройстве не видно размытия, ответы есть в [FAQ](docs/FAQ.md). Минимальный TAR поставляется без изображений; [скриншоты доступны онлайн](https://github.com/Nikolai752/nightfall-relay/tree/12c307b11a8dfcf02f0bf9783f169084b2c62954/docs/screenshots).
+
 [Светлая · ПК](docs/screenshots/glass-after-light-1280.webp) · [Тёмная · ПК](docs/screenshots/glass-after-dark-1280.webp) · [Телефон](docs/screenshots/glass-after-light-390.webp) · [Окно ресурсов](docs/screenshots/glass-resources-dark-390.webp). Это настоящий интерфейс LuCI на демонстрационных данных, не снимки пользовательской сети.
 
 ### Трафик и светодиоды в 0.1.1
