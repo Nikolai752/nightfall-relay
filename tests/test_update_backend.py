@@ -13,12 +13,12 @@ previous='--previous' in sys.argv
 variant=next((x.removeprefix('--alpha18-') for x in sys.argv if x.startswith('--alpha18-')),None)
 assert variant in (None,'owner','other')
 stable_from=next((x.removeprefix('--stable-from=') for x in sys.argv if x.startswith('--stable-from=')),None)
-assert stable_from in (None,'alpha23','alpha24','alpha25')
+assert stable_from in (None,'alpha23','alpha24','alpha25','0.1.1')
 assert not stable_from or not (previous or variant)
-v0='0.1.0-'+stable_from if stable_from else ('0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16'))
+v0='0.1.1' if stable_from=='0.1.1' else '0.1.0-'+stable_from if stable_from else ('0.1.0-alpha18' if variant else ('0.1.0-alpha15' if previous else '0.1.0-alpha16'))
 target=(R/'VERSION').read_text().strip()
 v1=target if variant or stable_from else '0.1.0-alpha17'
-assert not stable_from or v1=='0.1.1', 'Stable migration tests require the actual stable candidate'
+assert not stable_from or v1=='0.1.2', 'Stable migration tests require the actual stable candidate'
 def sh(p,s,mode=0o755):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);p.chmod(mode);return p
 def run(*a,env=None,**kw):return sp.run(a,env=env,check=True,capture_output=True,**kw)
 def fh(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -39,7 +39,13 @@ with tempfile.TemporaryDirectory() as td:
  # Both baselines are reconstructed from immutable release commits.
  source=t/'previous';source.mkdir()
  if stable_from:
-  if stable_from=='alpha23':
+  if stable_from=='0.1.1':
+   blob=run('git','archive','v0.1.1',cwd=R).stdout
+   with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
+   run('sh','scripts/build.sh',cwd=source)
+   oldpkg=source/'dist'/f'nightfall-relay-{v0}.tar.gz'
+   assert fh(oldpkg)=='fa2cb4e99cb9d5886f046f574e937d89d70eeb165ed2226f86cbaf3ebfe83c61'
+  elif stable_from=='alpha23':
    blob=run('git','archive','f27be6eb2b0add82c4dc46f5fae35999225057f2',cwd=R).stdout
    with tarfile.open(fileobj=io.BytesIO(blob)) as old:old.extractall(source,filter='data')
    run('sh','scripts/build.sh',cwd=source)

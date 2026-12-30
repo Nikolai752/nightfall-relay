@@ -1,6 +1,6 @@
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.1';
-const uiRevision='0.1.1';
+const updaterVersion='0.1.2';
+const uiRevision='0.1.2';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.

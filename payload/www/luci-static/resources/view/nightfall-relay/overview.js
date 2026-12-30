@@ -126,6 +126,7 @@ const icons={
  pulse:['M3 12h4l3-7 4 14 3-7h4'], shield:['M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z','M8.5 12l2.5 2.5 4.5-5'],
  grid:['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
  bulb:['M9 18h6M10 21h4','M12 3a6 6 0 0 0-3 11c.6.6 1 1.3 1 2h4c0-.7.4-1.4 1-2a6 6 0 0 0-3-11z'],
+ layers:['M12 3 2.5 8 12 13 21.5 8 12 3z','M3 12l9 5 9-5M3 16l9 5 9-5'],
  menu:['M4 7h16M4 12h16M4 17h16']
 };
 function icon(name,cl){const svg=sv('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'nr-icon '+(cl||'')});for(const d of icons[name]||icons.info)svg.append(sv('path',{d}));return svg}
@@ -777,8 +778,8 @@ function details(root,renamed){
  return {open,openBand,openSection,update,poll,renameAccess,visibility(){token++;historyAt=-Infinity},history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;returnScroll=null;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.1';
-const uiRevision='0.1.1';
+const updaterVersion='0.1.2';
+const uiRevision='0.1.2';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.
@@ -1100,6 +1101,23 @@ function setup(){
  root.dataset.relayUi=updaterVersion;root.dataset.relayUiRevision=uiRevision;
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
  const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
+ // The material and the palette are independent. This is a local appearance
+ // preference only: never request permissions or write router configuration.
+ const material=el('button','nr-control nr-material',[icon('layers'),el('span','',relayT('Стекло',"Glass"))]);
+ material.type='button';material.setAttribute('aria-label',relayT('Стеклянное оформление',"Glass appearance"));
+ material.title=relayT('Стеклянное оформление',"Glass appearance");
+ let glass=false;try{glass=localStorage.getItem('nightfall-relay:material')==='glass'}catch(_){}
+ function paintMaterial(){
+  root.dataset.material=glass?'glass':'fluent';material.setAttribute('aria-pressed',String(glass));
+  // Only the selected NightfallRelay shell owns LuCI outside this dashboard.
+  if(document.documentElement.hasAttribute('data-nr-shell-material'))document.documentElement.dataset.nrShellMaterial=root.dataset.material;
+  if(glass&&!document.getElementById('nr-glass-css')){
+   const link=document.createElement('link');link.id='nr-glass-css';link.rel='stylesheet';
+   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=2';document.head.append(link);
+  }
+ }
+ material.onclick=()=>{glass=!glass;paintMaterial();try{localStorage.setItem('nightfall-relay:material',glass?'glass':'fluent')}catch(_){}};
+ paintMaterial();
  const retry=el('button','nr-control nr-refresh nr-tool',[icon('refresh'),el('span','nr-tool-label',relayT('Обновить',"Refresh"))]);retry.type='button';retry.title=relayT('Обновить',"Refresh");retry.setAttribute('aria-label',relayT('Обновить',"Refresh"));
  const mainTitle=el('div','',[el('p','nr-k nr-kicker',relayT('Nightfall · Обзор',"Nightfall · Overview")),el('h2','',relayT('Панель ретранслятора',"Relay dashboard"))]);
  const linkState=el('p','nr-link-state',relayT('Ожидание данных',"Waiting for data"));
@@ -1133,7 +1151,7 @@ function setup(){
  const wifi=fold('wifi-clients','nr-card nr-wifi-section nr-secondary',[wifiHead],[wireless.body]);
  const resources=sectionCard('resources',relayT('Ресурсы',"Resources"),relayT('Процессор и память',"CPU and memory"),'grid',el('div','nr-resource-panel',[identityBox,metrics]));
  const reboot=rebootControl(()=>updates.rebootAllowed());const manage=fold('manage','nr-card nr-secondary nr-links',[heading(relayT('Управление',"Management"),relayT('Штатные страницы LuCI',"Stock LuCI pages"),'settings')],[footerLinks,reportBox(),reboot.body,el('p','nr-note',relayT('Штатный обзор доступен всегда.',"The stock overview is always available."))]);
- root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,privacy,screenshot,retry])]),state,alerts,lk,
+ root.append(el('div','nr-top',[mainTitle,el('div','nr-line nr-controls',[mode,material,privacy,screenshot,retry])]),state,alerts,lk,
  el('div','nr-overview-lower',[gr,log.body]),
  el('div','nr-secondary-grid',[resources,nt,leds]),wifi,manage,
  updates.panel,el('p','nr-foot',[foot,el('span','',relayT('Интерфейс · Nightfall Relay ',"Interface · Nightfall Relay ")+updaterVersion+'')]));

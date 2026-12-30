@@ -72,6 +72,7 @@ usr/share/ucode/luci/template/themes/nightfall-relay/footer.ut
 usr/share/ucode/luci/template/themes/nightfall-relay/sysauth.ut
 www/luci-static/nightfall-relay/cascade.css
 www/luci-static/nightfall-relay/dashboard.css
+www/luci-static/nightfall-relay/glass.css
 www/luci-static/nightfall-relay/mobile.css
 www/luci-static/nightfall-relay/logo.svg
 www/luci-static/nightfall-relay/logo_48.png
@@ -301,7 +302,7 @@ led_start(){
    if [ -n "$ROOT" ];then return 0;fi
    # Only new helper implements a read-only status command. Do not execute it
    # on legacy build during rollback (legacy helper would start its loop).
-   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1) :;;*)return 0;;esac
+   case "$(cat "$ROOT/usr/share/nightfall-relay/VERSION")" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1|0.1.2) :;;*)return 0;;esac
    v=$("$LED_HELPER" status 9>&- 2>/dev/null || :);case "${v%%|*}" in good|fair|weak|none|night|unknown)return 0;;esac
   fi
   [ -n "$ROOT" ] || sleep 1
@@ -445,7 +446,7 @@ else
   exit 0
  fi
  NEW_SERVICE=0
- case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1) :;; *)
+ case "$INSTALLED" in 0.1.0-alpha[5-9]|0.1.0-alpha1[0-9]|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1|0.1.2) :;; *)
 
   NEW_SERVICE=1
   volatile_validate || fail 'Небезопасный путь временной истории Relay; ничего не установлено.'
@@ -511,7 +512,7 @@ else
    fail 'Не удалось подтвердить остановку прежней индикации; файлы не заменены.'
   fi
   led_stopped=1
-  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
+  case "$INSTALLED" in 0.1.0-alpha14|0.1.0-alpha15|0.1.0-alpha16|0.1.0-alpha17|0.1.0-alpha18|0.1.0-alpha19|0.1.0-alpha20|0.1.0-alpha21|0.1.0-alpha22|0.1.0-alpha23|0.1.0-alpha24|0.1.0-alpha25|0.1.0|0.1.1|0.1.2) led_recover || fail 'Не восстановлены прежние свойства LED.';;esac
  fi
  for f in $FILES; do
    [ "$f" != "$MENU" ] || [ "$PRESERVE_STOCK" != 1 ] || continue

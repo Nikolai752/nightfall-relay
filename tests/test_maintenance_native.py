@@ -1,56 +1,14 @@
 #!/usr/bin/env python3
 """Actual stock LuCI loader, template and both entry routes. Synthetic RPC only."""
-import argparse, copy, json, os, subprocess, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import argparse, os
 from pathlib import Path
-from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
-from test_snapshot import fixture, run
+from native_dashboard_fixture import start_native
 
 R=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('stock',type=Path);p.add_argument('--shots',type=Path);p.add_argument('--browser',choices=['chromium','webkit'],default='chromium');args=p.parse_args();stock=args.stock.resolve()
-uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
-routes=('overview','nightfall-relay')
-rendered={route:subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(R),str(stock),route,'0','0']) for route in routes}
-def leaf(title,children=None):return {'title':title,'children':children or {},'satisfied':True}
-menu=leaf('',{'admin':leaf('Администрирование',{'status':leaf('Статус',{'overview':leaf('Обзор'),'nightfall-relay':leaf('Nightfall Relay')}),'system':leaf('Система',{'system':leaf('Система')}),'network':leaf('Сеть',{'network':leaf('Интерфейсы')}),'logout':leaf('Выход')})})
-t,fp,_=fixture();sample=run(fp);t.cleanup();sample['system'].update(routerTime='22:41',historyBytes=44*1024,historyLimitBytes=768*1024);sample['ledNight']='23 7'
-for ap in sample['aps']:
- if ap.get('clients'):
-  original=ap['clients'][0];ap['clients']=[{**original,'mac':f'02:00:00:aa:00:{i+1:02x}','name':f'Test station {i+1}'} for i in range(12)];break
-base={'state':'idle','current':'0.1.0-alpha21','configured':True,'canUpdate':True};offer={**base,'state':'available','version':'0.1.0-alpha23','sha256':'a'*64,'expires':2147483647,'checked':1700000000}
-class State:
- def reset(self):self.data=copy.deepcopy(sample);self.status=copy.deepcopy(base);self.calls=[];self.access=True;self.installs=[];self.leds=[]
- def rpc(self,req):
-  _,obj,meth,arg=req.get('params',[None,None,None,{}]);self.calls.append((obj,meth));d={};code=0
-  if obj=='session' and meth=='access':d={'access':self.access}
-  elif obj=='nightfall.relay.names' and meth=='list':d={'ok':True,'manual':{},'upstream':{},'now':int(time.time())}
-  elif obj=='nightfall.relay' and meth=='snapshot':d=self.data
-  elif obj=='nightfall.relay' and meth in ('history','clientHistory'):d={'version':1,'state':'ok','now':int(time.time()),'samples':[],'radios':[],'events':[],'complete':True}
-  elif obj=='nightfall.relay' and meth=='ledNight':self.leds.append(arg);d={'ok':True}
-  elif obj=='nightfall.relay.update' and meth=='status':d=self.status
-  elif obj=='nightfall.relay.update' and meth=='check':self.status=copy.deepcopy(offer);d=self.status
-  elif obj=='nightfall.relay.update' and meth=='install':self.installs.append(arg);self.status={**offer,'state':'installing'};d={'accepted':True}
-  elif obj=='file' and meth=='list':d={'entries':[]}
-  return {'jsonrpc':'2.0','id':req.get('id'),'result':[code,d]}
-state=State();state.reset()
-class Server(BaseHTTPRequestHandler):
- def log_message(self,*a):pass
- def emit(self,data,typ,code=200):
-  self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
- def do_POST(self):
-  req=json.loads(self.rfile.read(int(self.headers['Content-Length'])));self.emit(json.dumps([state.rpc(r) for r in req] if isinstance(req,list) else state.rpc(req)).encode(),'application/json')
- def do_GET(self):
-  q=urlsplit(self.path).path
-  if q in [f'/cgi-bin/luci/admin/status/{r}' for r in routes]:self.emit(rendered[q.rsplit('/',1)[1]],'text/html; charset=utf-8');return
-  if q=='/cgi-bin/luci/admin/translations/ru':self.emit(b'window.TR={};','application/javascript');return
-  if q=='/cgi-bin/luci/admin/menu':self.emit(json.dumps(menu,ensure_ascii=False).encode(),'application/json');return
-  if q.startswith('/luci-static/') and '..' not in q:
-   f=R/'payload/www'/q.lstrip('/');f=f if f.is_file() else stock/'www'/q.lstrip('/')
-   if f.is_file():
-    mime={'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.gif':'image/gif','.woff2':'font/woff2'}.get(f.suffix,'application/octet-stream');self.emit(f.read_bytes(),mime);return
-  self.emit(b'not found','text/plain',404)
-server=ThreadingHTTPServer(('127.0.0.1',0),Server);threading.Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/cgi-bin/luci/admin/status/'
+routes,state,server,url=start_native(stock,R)
+
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or pw.chromium.executable_path,args=['--no-sandbox','--disable-dev-shm-usage'],ignore_default_args=['--hide-scrollbars']) if args.browser=='chromium' else pw.webkit.launch()
@@ -165,9 +123,9 @@ try:
      if state.installs:break
      page.wait_for_timeout(50)
     assert len(state.installs)==1
-    update=panel.get_by_role('button',name='Обновить статус');state.status={**offer,'state':'success','current':'0.1.0-alpha24','version':'0.1.0-alpha24'};update.click();expect(panel.get_by_text('Не подтверждено',exact=True)).to_be_visible();expect(panel.get_by_text('Завершение установки не подтверждено:',exact=False)).to_be_visible();expect(panel.get_by_text('Установлено',exact=True)).to_have_count(0)
-    state.status={**offer,'state':'error','error':'rollback_failed'};update.click();expect(panel.get_by_text('Откат не завершён.',exact=False)).to_be_visible();assert not panel.get_by_text('Установлено',exact=True).count()
-    state.status={**offer,'state':'success','current':'0.1.0-alpha23'};update.click();expect(panel.get_by_text('Обновление подтверждено:',exact=False)).to_be_visible();expect(panel.get_by_text('Установлено',exact=True)).to_be_visible();assert not errors,errors
+    update=panel.get_by_role('button',name='Обновить статус');state.status={**state.offer,'state':'success','current':'0.1.0-alpha24','version':'0.1.0-alpha24'};update.click();expect(panel.get_by_text('Не подтверждено',exact=True)).to_be_visible();expect(panel.get_by_text('Завершение установки не подтверждено:',exact=False)).to_be_visible();expect(panel.get_by_text('Установлено',exact=True)).to_have_count(0)
+    state.status={**state.offer,'state':'error','error':'rollback_failed'};update.click();expect(panel.get_by_text('Откат не завершён.',exact=False)).to_be_visible();assert not panel.get_by_text('Установлено',exact=True).count()
+    state.status={**state.offer,'state':'success','current':'0.1.0-alpha23'};update.click();expect(panel.get_by_text('Обновление подтверждено:',exact=False)).to_be_visible();expect(panel.get_by_text('Установлено',exact=True)).to_be_visible();assert not errors,errors
     ctx.close();print(f'PASS {args.browser} native maintenance/dialog scroll {route} {width} {theme}: actual LuCI, checks, focus, cancellation, mismatch/rollback/success, client overflow={client_overflow}, gutter={gutter}px, keyboard={key_checked}, touch={touch_checked}, synthetic safe area={safe_top}/{safe_bottom}px',flush=True)
   browser.close()
 finally:server.shutdown();server.server_close()

@@ -2,6 +2,20 @@
 
 Nightfall Relay — приложение LuCI, не прошивка устройства. Версии alpha ниже экспериментальные.
 
+## 0.1.2 (стабильный выпуск · stable release · 稳定版)
+
+- RU: Переключатель «Стекло» в панели Relay. Цветовой режим выбирается отдельно; Fluent остаётся по умолчанию. Окно входа и меню получают такое же оформление только при выбранной теме NightfallRelay. Службы и данные не меняются.
+- EN: Optional Liquid Glass for the Relay dashboard, independently of its colour mode. Fluent remains the default. The native menu and login match only in the NightfallRelay LuCI theme. No service or data changes.
+- 中文：Relay 面板可选液态玻璃样式，与配色选择独立；默认仍为 Fluent。仅在使用 NightfallRelay 主题时为 LuCI 菜单和登录窗口应用相同样式。服务及数据不变。
+
+- RU: Используется Mica из пресета Liquid Glass основной темы; на широком экране у панели боковое меню, на телефоне сохранена кнопка меню.
+- EN: Match the main theme’s Mica preset and material. Wide dashboards use a navigation rail; phones retain the existing menu button.
+- 中文：使用主主题的 Mica 预设及玻璃材质；宽屏面板采用侧栏，手机保留原有菜单按钮。
+
+- RU: Автоматическая регистрация и выбор NightfallRelay при установке и обновлении с установленной Bootstrap. Подписанный переход с точного официального TAR 0.1.1 сохраняет конфигурацию, имена, историю RAM и состояние служб; изменённые или смешанные файлы отклоняются.
+- EN: Register and select NightfallRelay on install/upgrade with Bootstrap installed. Signed upgrade from the exact published 0.1.1 TAR preserves configuration, names, RAM history and service state; modified or mixed files are refused.
+- 中文：安装或升级时，在已安装 Bootstrap 的环境中自动注册并选择 NightfallRelay。由准确的官方 0.1.1 TAR 签名升级时保留配置、设备名称、RAM 历史和服务状态，拒绝修改或混合的文件。
+
 ## 0.1.1 (стабильный выпуск)
 
 ### Русский

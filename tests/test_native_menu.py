@@ -87,6 +87,7 @@ with tempfile.TemporaryDirectory() as td:
  for line in (project/'upgrade/0.1.1.sha256').read_text().splitlines():
   _,rel=line.split()
   (root/rel).write_bytes(subprocess.check_output(['git','show','01d4708eb0f464a0c03820e1bac85b5402ca8331:payload/'+rel],cwd=project))
+ (root/'www/luci-static/nightfall-relay/glass.css').unlink()  # absent in the released 0.1.1 payload
  install('check-upgrade');assert config.read_bytes()==original
  install('upgrade');active()
  # OpenWrt sources the APK defaults in a subshell on the device.

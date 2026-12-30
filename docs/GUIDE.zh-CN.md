@@ -1,19 +1,31 @@
-# Nightfall Relay 0.1.1 — 简体中文指南
+# Nightfall Relay 0.1.2 — 简体中文指南
 
 [俄语 README](../README.md) · [English guide](GUIDE.en.md) · [手机 Web 应用](PHONE.zh-CN.md) · [更新日志](../CHANGELOG.md) · [界面语言](LOCALIZATION.md)
 
-Nightfall Relay 是 OpenWrt 中继器/接入点的轻量原生 LuCI 应用，不是固件，也不替换主路由 Nightfall 主题。监测本地 WDS/AP、连接客户端、RSSI/PHY、LAN 网关延迟和丢包、被动频道统计及系统资源。保留作者 Windows 11 Fluent 风格设计，具备详情弹窗、浅色/深色、真实历史缺口和只根据最新字节计数差值显示的动态线路。界面支持俄语及英语。项目作者及维护者为 **Nikolai752 (YaFokusnik)**，Codex 参与开发，采用 Apache-2.0 许可证。旧图库截图为 alpha22 合成数据，不代表 0.1.1 实体设备验证。
+Nightfall Relay 是 OpenWrt 中继器/接入点的轻量原生 LuCI 应用，不是固件，也不替换主路由 Nightfall 主题。监测本地 WDS/AP、连接客户端、RSSI/PHY、LAN 网关延迟和丢包、被动频道统计及系统资源。保留作者 Windows 11 Fluent 风格设计，具备详情弹窗、浅色/深色、真实历史缺口和只根据最新字节计数差值显示的动态线路。界面支持俄语及英语。项目作者及维护者为 **Nikolai752 (YaFokusnik)**，Codex 参与开发，采用 Apache-2.0 许可证。旧图库截图为 alpha22 合成数据，不代表 0.1.2 实体设备验证。
+
+## 液态玻璃（自 0.1.2 起）
+
+在面板顶部的配色选择器旁点击 **Glass（玻璃）**，再次点击即可恢复 Fluent。浅色、深色和跟随系统的选项不受影响。此设置仅保存在当前浏览器中，不会更改路由器、卡片或内存中的历史数据。选用 **NightfallRelay** 作为 LuCI 主题时，原生菜单和登录窗口也使用此样式；使用其他 LuCI 主题时，仅 Relay 面板受影响。系统要求降低透明度、提高对比度或浏览器不支持背景模糊时，界面使用不透明背景。
+
+外观与[主路由主题的 Liquid Glass 预设](https://github.com/Nikolai752/nightfall-openwrt/tree/8f42c81b9071901a027391f47241bae37cefa625)一致：Mica 的四处渐变、卡片填充色与透明度、边框和内高光。在宽度至少 1100 px 的面板上，原生菜单位于左侧；手机仍使用原有的菜单按钮。不会向中继器添加主路由器的功能。
+
+与主路由主题对比：[浅色](screenshots/glass-vs-nightfall-light.webp) · [深色](screenshots/glass-vs-nightfall-dark.webp) · [手机](screenshots/glass-vs-nightfall-phone.webp)。
+
+0.1.1 中找不到 **Glass（玻璃）** 按钮时，请升级至 0.1.2。在 0.1.2 中，使用其他全局 LuCI 主题时，菜单和登录页也会保留原主题样式。小型 TAR 不包含图片，可查看[在线截图](https://github.com/Nikolai752/nightfall-relay/tree/12c307b11a8dfcf02f0bf9783f169084b2c62954/docs/screenshots)。
+
+[桌面浅色](screenshots/glass-after-light-1280.webp) · [桌面深色](screenshots/glass-after-dark-1280.webp) · [手机](screenshots/glass-after-light-390.webp) · [资源窗口](screenshots/glass-resources-dark-390.webp)。截图为真实 LuCI 界面，使用模拟数据。
 
 ## 安全安装
 
 使用 OpenWrt 25.12.x、ucode LuCI、root SSH、足够 `/overlay` 与内存，Wi-Fi 数据需 `iw`，路由检查需 `jsonfilter`。安装程序保留至少 512 KiB overlay，仍需实际空间/事务检查。相应可选功能需要 `flock`、`usign`、`curl`、有效 TLS CA 和正确系统时钟。请在中继器而不是主路由上操作；不要混用 TAR 和实验性 APK。升级系统固件 sysupgrade 属于另一过程，需要先在本地安全保存 OpenWrt 私有备份，可能需要重装应用。
 
-在官方准确签名的 [v0.1.1](https://github.com/Nikolai752/nightfall-relay/releases/tag/v0.1.1) 发布后，下载三个文件：`nightfall-relay-0.1.1.tar.gz`、`.tar.gz.sig` 和 `.tar.gz.sha256`。发布与维护者启用 OTA 是独立步骤。不要仅凭版本号判断已上线。必须用此前独立验证并固定的 `/etc/nightfall-relay-update.pub` 检查 detached 签名；旁边的校验和或未验证压缩包内的公钥不能认证作者。没有可信公钥时先停止，独立核实所有者公钥指纹，按[信任配置步骤](UPDATES.md)固定公钥。不覆盖现有可信公钥，不接受任意公钥；私有签名密钥绝不放入路由器。
+在官方准确签名的 [v0.1.2](https://github.com/Nikolai752/nightfall-relay/releases/tag/v0.1.2) 发布后，下载三个文件：`nightfall-relay-0.1.2.tar.gz`、`.tar.gz.sig` 和 `.tar.gz.sha256`。发布与维护者启用 OTA 是独立步骤。不要仅凭版本号判断已上线。必须用此前独立验证并固定的 `/etc/nightfall-relay-update.pub` 检查 detached 签名；旁边的校验和或未验证压缩包内的公钥不能认证作者。没有可信公钥时先停止，独立核实所有者公钥指纹，按[信任配置步骤](UPDATES.md)固定公钥。不覆盖现有可信公钥，不接受任意公钥；私有签名密钥绝不放入路由器。
 
 Windows PowerShell 示例（将文档专用 IP 替换为自己的 RE 地址）：
 
 ```powershell
-scp -O .\nightfall-relay-0.1.1.tar.gz .\nightfall-relay-0.1.1.tar.gz.sig .\nightfall-relay-0.1.1.tar.gz.sha256 root@192.0.2.2:/tmp/
+scp -O .\nightfall-relay-0.1.2.tar.gz .\nightfall-relay-0.1.2.tar.gz.sig .\nightfall-relay-0.1.2.tar.gz.sha256 root@192.0.2.2:/tmp/
 ssh root@192.0.2.2
 ```
 
@@ -21,11 +33,11 @@ ssh root@192.0.2.2
 
 ```sh
 cd /tmp &&
-[ ! -e nightfall-relay-0.1.1 ] && [ ! -L nightfall-relay-0.1.1 ] &&
-usign -V -m nightfall-relay-0.1.1.tar.gz -x nightfall-relay-0.1.1.tar.gz.sig -p /etc/nightfall-relay-update.pub &&
-sha256sum -c nightfall-relay-0.1.1.tar.gz.sha256 &&
-tar -xzf nightfall-relay-0.1.1.tar.gz &&
-cd nightfall-relay-0.1.1
+[ ! -e nightfall-relay-0.1.2 ] && [ ! -L nightfall-relay-0.1.2 ] &&
+usign -V -m nightfall-relay-0.1.2.tar.gz -x nightfall-relay-0.1.2.tar.gz.sig -p /etc/nightfall-relay-update.pub &&
+sha256sum -c nightfall-relay-0.1.2.tar.gz.sha256 &&
+tar -xzf nightfall-relay-0.1.2.tar.gz &&
+cd nightfall-relay-0.1.2
 ```
 
 任何验证失败即停止。首次安装或修复同一准确版本：
@@ -42,7 +54,7 @@ sh ./install.sh check-upgrade && sh ./install.sh upgrade && cat /usr/share/night
 
 只认可完整匹配的旧版文件清单，包括准确 alpha23 和已知作者 alpha24/25（后两者不是官方签名版本，也不代表已完成硬件测试）。人为修改或混合安装会被拒绝，不要强制绕过或先卸载。常规 TAR 更新保留用户配置、服务运行/自启动状态、名称、CA/配对、更新公钥、LED 定时和 RAM 历史；上游名称缓存会重新建立。普通安装错误会尝试回滚，但突然断电不保证恢复。如果回滚未完成，保留临时备份和日志，不重启、不强制继续。
 
-打开 LuCI **状态 → Nightfall Relay** 或 **概览**，需要时重新登录、刷新。请保留 Bootstrap。main 分支的安装程序在安装和升级时会自动注册并选择 NightfallRelay，下次打开登录页即可看到新样式。已发布的 0.1.1 仍需手动注册和选择。原生概览可用 `?stock=1` 或 `sh ./install.sh restore-overview` 恢复。完整卸载：先选回原全局主题，再使用与已安装版本完全相同并已验签的归档，运行 `sh ./install.sh remove`。不要手动删除私有文件或其他系统软件包。
+打开 LuCI **状态 → Nightfall Relay** 或 **概览**，需要时重新登录、刷新。请保留 Bootstrap。0.1.2 的安装程序在安装和升级时会自动注册并选择 NightfallRelay，下次打开登录页即可看到新样式。此前发布的 0.1.1 仍需手动注册和选择。原生概览可用 `?stock=1` 或 `sh ./install.sh restore-overview` 恢复。完整卸载：先选回原全局主题，再使用与已安装版本完全相同并已验签的归档，运行 `sh ./install.sh remove`。不要手动删除私有文件或其他系统软件包。
 
 ## SSH 检查与服务管理
 
@@ -110,6 +122,6 @@ ubus call nightfall.relay.update status '{}'
 - **资源：** CPU 状态阈值为 70/90%，内存为 75/90%，温度状态为 70/85°C。现有被动采样器每 30 秒在 RAM 存储一小时 CPU 与 CPU/SoC 温度，上限 121 样本、每样本 64 个站点、768 KiB。历史不写入闪存或 USB。旧 19 字段样本、CPU 初始/重置、传感器不支持及间隔缺失均为未知值，不填假零。仅相同可比较温度测量达到 ≥85°C 时记过热，≤80°C 时记恢复，阈值用于诊断，不控制硬件。页面实时小图表与后台历史分开。
 - **隐私：** CSV 仅数字遥测与时间，不含 MAC/IP/SSID/名称；报告和截图模式并非访问控制。分享前人工检查，原始 RPC 数据/备份可能含隐私，图库使用合成数据。
 - **手机：** [iPhone/Android 安装指南](PHONE.zh-CN.md)。本地 launcher、manifest、图标，LuCI 正常认证，无 service worker、离线遥测缓存或由 Relay 保存密码。依手机系统、浏览器及 HTTPS 信任情况，HTTP 可能仅支持快捷方式；不要关闭 TLS 验证。更新后重开应用，会话过期需正常登录，不用更换全局主题。
-- **测试：** [TESTING.md](../TESTING.md) 说明原生 OpenWrt 测试环境及 Chromium/WebKit 合成数据测试。以准确发布提交的 CI 为准。0.1.1 在真实设备上的安装/重启、夜间灯、iPhone、无线和长期 ARM 负载需独立硬件验证，不能由模拟测试证明。
+- **测试：** [TESTING.md](../TESTING.md) 说明原生 OpenWrt 测试环境及 Chromium/WebKit 合成数据测试。以准确发布提交的 CI 为准。0.1.2 在真实设备上的安装/重启、夜间灯、iPhone、无线和长期 ARM 负载需独立硬件验证，不能由模拟测试证明。
 
 [完整命令手册](COMMANDS.md) · [更新日志 RU/EN/中文](../CHANGELOG.md) · [提交问题](https://github.com/Nikolai752/nightfall-relay/issues)：请去除私有数据。

@@ -73,6 +73,7 @@ jobs:
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --previous
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha23
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha25
+          python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=0.1.1
       - name: Browser fixture
         run: |
           python3 -m pip install 'playwright==1.62.0'
@@ -98,6 +99,8 @@ jobs:
           python3 -B tests/test_maintenance_native.py "$RELAY_STOCK_ROOT" --browser webkit --shots "$RUNNER_TEMP/relay-webkit-shots"
           python3 -B tests/test_journal_layout.py "$RELAY_STOCK_ROOT"
           python3 -B tests/test_journal_layout.py "$RELAY_STOCK_ROOT" --browser webkit
+          python3 -B tests/test_glass.py "$RELAY_STOCK_ROOT" --shots "$RUNNER_TEMP/relay-native-shots"
+          python3 -B tests/test_glass.py "$RELAY_STOCK_ROOT" --browser webkit
       - name: Native LuCI screenshots (synthetic telemetry)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

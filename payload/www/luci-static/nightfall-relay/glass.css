@@ -1,0 +1,182 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Nightfall OpenWrt Liquid Glass preset: Mica, automatic tone, round radius,
+ * 100% density. Port the material, not the primary router's settings or RPCs.
+ * Background and nested controls have no animation or polling.
+ */
+html[data-nr-shell-material="glass"],
+body.nr-overview-active:has(.nr[data-material="glass"]), .nr[data-material="glass"]{
+ --ng-bg:#f3f3f3;--ng-paper:#fcfcfc;--ng-solid:#f3f3f3;--ng-ink:#1a1a1a;--ng-muted:#525252;
+ --ng-accent:#0a84ff;--ng-accent-text:#075caf;--ng-stroke:rgba(255,255,255,.62);--ng-rim:rgba(255,255,255,.7);
+ --ng-pane:rgba(255,255,255,.42);--ng-popup:rgb(250 252 255 / .50);--ng-menu:rgb(250 252 255 / .68);--ng-scrim:#0f172a55;
+ --ng-shade:rgba(40,50,120,.14);--ng-divider:rgba(0,0,0,.1);--ng-mark:rgba(0,0,0,.085);
+ --ng-font:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+ --ng-scene:radial-gradient(760px 520px at 8% 4%,color-mix(in srgb,var(--ng-accent) 42%,transparent),transparent 68%),
+    radial-gradient(700px 520px at 96% 10%,#ff6fb855,transparent 66%),
+    radial-gradient(800px 600px at 80% 100%,#5cf0d655,transparent 66%),
+    radial-gradient(640px 480px at 0% 100%,#b79cff55,transparent 66%),var(--ng-bg);
+ --ng-hairline:inset 0 1px 0 var(--ng-rim);--ng-depth:0 10px 34px var(--ng-shade),var(--ng-hairline);
+ --ng-surface:var(--ng-paper);--ng-overlay:var(--ng-paper);--ng-flyout:var(--ng-paper);--ng-inset:var(--ng-solid);--ng-filter:none;--ng-action-filter:none;
+}
+html[data-nr-shell-material="glass"][data-darkmode="true"],
+body.nr-overview-active:has(.nr[data-material="glass"][data-theme="dark"]), .nr[data-material="glass"][data-theme="dark"]{
+ --ng-bg:#202020;--ng-paper:#2b2b2b;--ng-solid:#333;--ng-ink:#fff;--ng-muted:#d0d0d0;
+ --ng-accent:#3d9eff;--ng-accent-text:#abd6ff;--ng-stroke:rgba(255,255,255,.16);--ng-rim:rgba(255,255,255,.2);
+ --ng-pane:rgba(30,34,52,.46);--ng-popup:rgb(17 22 36 / .62);--ng-menu:rgb(17 22 36 / .73);--ng-scrim:#05081180;
+ --ng-divider:rgba(255,255,255,.12);--ng-mark:rgba(255,255,255,.13);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ @media screen and (forced-colors:none) and (prefers-contrast:no-preference){
+  html[data-nr-shell-material="glass"],body.nr-overview-active:has(.nr[data-material="glass"]),.nr[data-material="glass"]{
+   --ng-surface:var(--ng-pane);--ng-overlay:var(--ng-popup);--ng-flyout:var(--ng-menu);
+   --ng-inset:color-mix(in srgb,var(--ng-accent) 10%,transparent);
+   --ng-filter:blur(28px) saturate(190%);--ng-action-filter:blur(12px) saturate(170%);
+  }
+ }
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active),(prefers-contrast:more),print{
+ html[data-nr-shell-material="glass"],body.nr-overview-active:has(.nr[data-material="glass"]),.nr[data-material="glass"]{
+  --ng-surface:var(--ng-paper);--ng-overlay:var(--ng-paper);--ng-flyout:var(--ng-paper);--ng-inset:var(--ng-solid);
+  --ng-filter:none;--ng-action-filter:none;--ng-scene:var(--ng-bg);--ng-depth:none;--ng-hairline:none;
+ }
+}
+html[data-nr-shell-material="glass"] body,body.nr-overview-active:has(.nr[data-material="glass"]){
+ background:var(--ng-scene);background-attachment:fixed;color:var(--ng-ink);font-family:var(--ng-font);
+}
+.nr[data-material="glass"]{
+ --ink:var(--ng-ink);--dim:var(--ng-muted);--acc:var(--ng-accent-text);--edge:var(--ng-divider);
+ --card:var(--ng-paper);--alt:var(--ng-inset);--map-band:var(--ng-inset);--map-dot:var(--ng-mark);
+ background:transparent;border:0;box-shadow:none;font-family:var(--ng-font);
+}
+/* Actual cards use the primary preset's exact material. No new GPU layers
+ * per station, metric, icon or sample. State colours stay meaningful. */
+.nr[data-material="glass"]>.nr-card,
+.nr[data-material="glass"]>:is(.nr-overview-lower,.nr-secondary-grid)>.nr-card,
+html[data-nr-shell-material="glass"] #maincontent .cbi-section{
+ background:var(--ng-surface);border:1px solid var(--ng-stroke);box-shadow:var(--ng-depth);border-radius:18px;
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+.nr[data-material="glass"] .nr-map-hero::before,.nr[data-material="glass"] .nr-kicker::before{display:none}
+.nr[data-material="glass"] .nr-kicker{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--ng-muted)}
+.nr[data-material="glass"] .nr-top h2{color:var(--ng-ink);font-weight:700;font-size:clamp(25px,3vw,31px);letter-spacing:-.03em}
+.nr[data-material="glass"] .nr-link-state{font-size:10px;letter-spacing:.07em}
+.nr[data-material="glass"] .nr-map{background:none}
+.nr[data-material="glass"] .nr-map-band,.nr[data-material="glass"] .nr-shortcuts a,
+.nr[data-material="glass"] .nr-dialog :is(.nr-card,.nr-dialog-chart,.nr-modal-map),.nr[data-material="glass"] .nr-led-plan,
+html[data-nr-shell-material="glass"] #maincontent .cbi-section .cbi-section{
+ background:var(--ng-inset);border-color:var(--ng-divider);box-shadow:none;border-radius:11px;
+ -webkit-backdrop-filter:none;backdrop-filter:none
+}
+.nr[data-material="glass"] .nr-map-band>strong{background:var(--ng-inset);border:0;border-radius:999px}
+.nr[data-material="glass"] .nr-map-hero>:is(.nr-quick-summary,.nr-map-diagnostics){background:transparent;border-color:var(--ng-divider)}
+.nr[data-material="glass"] .nr-dialog,.nr[data-material="glass"] .nr-hint[open] p,
+html[data-nr-shell-material="glass"] #modal_overlay>.modal{
+ background:var(--ng-overlay);color:var(--ng-ink);border:1px solid var(--ng-stroke);border-radius:18px;
+ box-shadow:var(--ng-depth);-webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+.nr[data-material="glass"] .nr-dialog::backdrop{background:var(--ng-scrim)}
+.nr[data-material="glass"] .nr-dialog-head{background:var(--ng-paper);color:var(--ng-ink);border-color:var(--ng-divider)}
+.nr[data-material="glass"] .nr-plotbox{border-radius:11px}
+.nr[data-material="glass"] .nr-control,.nr[data-material="glass"] .nr-hint summary{
+ background:var(--ng-inset);color:var(--ng-ink);border:1px solid var(--ng-divider);border-radius:999px;box-shadow:var(--ng-hairline)
+}
+/* Top actions live on the wallpaper, like #368's monitor shortcuts.
+ * Actions inside an already blurred card only receive the tint. */
+.nr[data-material="glass"] .nr-top .nr-control{
+ background:color-mix(in srgb,var(--ng-accent) 9%,var(--ng-flyout));color:var(--ng-ink);
+ border:1px solid color-mix(in srgb,var(--ng-accent) 28%,var(--ng-stroke));border-radius:999px;
+ -webkit-backdrop-filter:var(--ng-action-filter);backdrop-filter:var(--ng-action-filter)
+}
+.nr[data-material="glass"] .nr-top select.nr-control{border-radius:14px}
+.nr[data-material="glass"] .nr-top .nr-material[aria-pressed=true],
+.nr[data-material="glass"] :is(.nr-segments,.nr-event-filters) button[aria-pressed=true]{
+ color:var(--ng-accent-text);background:color-mix(in srgb,var(--ng-accent) 20%,var(--ng-flyout));
+ border:1px solid color-mix(in srgb,var(--ng-accent) 48%,var(--ng-stroke));box-shadow:var(--ng-hairline)
+}
+.nr[data-material="glass"] .nr-segments,.nr[data-material="glass"] .nr-tabs{
+ border:0;background:var(--ng-mark);border-radius:18px;padding:4px;gap:4px
+}
+.nr[data-material="glass"] .nr-segments button,.nr[data-material="glass"] .nr-tabs button{border:0;border-radius:14px;padding:4px 10px;color:var(--ng-ink)}
+.nr[data-material="glass"] .nr-tabs button[aria-pressed=true]{color:var(--ng-accent-text);background:var(--ng-inset);box-shadow:inset 0 -2px var(--ng-accent)}
+.nr[data-material="glass"] :is(.nr-control,.nr-map-band,.nfr-section-trigger,.nr-shortcuts a):not(:disabled):hover{border-color:var(--ng-accent)}
+.nr[data-material="glass"] select option{background:var(--ng-paper);color:var(--ng-ink)}
+.nr[data-material="glass"] :focus-visible{outline:2px solid var(--ng-accent-text);outline-offset:2px}
+html[data-nr-shell-material="glass"] #tabmenu,
+body.nr-overview-active:has(.nr[data-material="glass"])>header>#topmenu .dropdown-menu,
+html[data-nr-shell-material="glass"] header #topmenu .dropdown-menu{
+ background:var(--ng-flyout);color:var(--ng-ink);border:1px solid var(--ng-stroke);border-radius:14px;box-shadow:var(--ng-depth);
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+html[data-nr-shell-material="glass"] #modal_overlay:has(>.modal.login){background:var(--ng-scene);background-attachment:fixed}
+html[data-nr-shell-material="glass"] #modal_overlay>.modal.login :is(input[type=text],input[type=password]){
+ background:var(--ng-inset);color:var(--ng-ink);border-color:var(--ng-divider)
+}
+html[data-nr-shell-material="glass"] body>header,body.nr-overview-active:has(.nr[data-material="glass"])>header{
+ --nr-nav-bg:var(--ng-flyout);--nr-nav-ink:var(--ng-ink);--nr-nav-dim:var(--ng-muted);--nr-nav-edge:var(--ng-divider);
+ --nr-nav-active:var(--ng-surface);--nr-nav-hover:var(--ng-inset);--nr-nav-accent:var(--ng-accent-text);
+ isolation:isolate;background:transparent;color:var(--ng-ink);border-bottom-color:var(--ng-stroke);box-shadow:none;
+}
+/* Do not tint the header itself: its children (native popup menus) must be
+ * able to sample the scene. The fixed desktop rail is clear as in Nightfall. */
+html[data-nr-shell-material="glass"] body>header::before,body.nr-overview-active:has(.nr[data-material="glass"])>header::before{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:var(--ng-surface);
+ -webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
+}
+html[data-nr-shell-material="glass"] body:not(.nr-overview-active)>header .brand,
+html[data-nr-shell-material="glass"] body:not(.nr-overview-active)>header #topmenu a{color:var(--ng-ink);text-shadow:none}
+html[data-nr-shell-material="glass"] body:not(.nr-overview-active)>header #topmenu :is(a:hover,a:focus-visible,li.active>a),
+html[data-nr-shell-material="glass"] body:not(.nr-overview-active)>header .brand:hover{color:var(--ng-accent-text);background:var(--ng-inset);text-shadow:none}
+html[data-nr-shell-material="glass"] body:not(.nr-overview-active)>header :is(.brand,#topmenu a):focus-visible{outline:2px solid var(--ng-accent-text);outline-offset:-2px}
+body.nr-overview-active:has(.nr[data-material="glass"])>header .nr-nav-mark svg{color:#fff;background:linear-gradient(145deg,#239fff,#006ccf)}
+/* Nightfall's navigation proportions on wide screens. Reuse real native
+ * links, indicators, clickable/focusable submenus; keep the compact burger
+ * on phones, and avoid consuming tablet width needed by the WDS diagram. */
+@media(min-width:1100px){
+ html[data-nr-shell-material="glass"] body.nr-overview-active{--nr-rail:clamp(220px,22.5vw,288px);padding-inline-start:var(--nr-rail)}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header{
+  box-sizing:border-box;position:fixed;inset:0 auto 0 0;width:var(--nr-rail);height:100vh;height:100dvh;
+  display:flex;flex-flow:column nowrap;align-items:stretch;justify-content:flex-start;gap:8px;
+  padding:14px 10px 12px;border:0;box-shadow:none;overflow-y:auto;overflow-x:hidden
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header::before{display:none}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>a.nr-nav-brand{margin:0 0 8px;padding:8px 10px}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu{
+  flex:0 0 auto;align-self:stretch;align-items:stretch;flex-flow:column nowrap;gap:3px
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li{width:100%;margin:0}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li>a{
+  display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 12px;border:1px solid transparent;
+  border-radius:14px;font:500 14px/1.35 var(--ng-font);color:var(--ng-ink)
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li>a::after{margin-inline-start:auto}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li:has(a[href$="/admin/status/overview"])>a{
+  border-color:var(--ng-stroke);background:var(--ng-surface);box-shadow:var(--ng-depth)
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li>.dropdown-menu{
+  position:static;inset:auto;min-width:0;max-width:100%;margin:3px 0 4px;display:none;
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#topmenu>li:is(:hover,:focus-within,.open)>.dropdown-menu{display:block;visibility:visible}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header>#indicators{margin-block-start:auto;align-self:stretch}
+ html[data-nr-shell-material="glass"] body.nr-overview-active #maincontent{min-width:0;width:100%;max-width:100%;margin:0;padding:16px}
+ html[data-nr-shell-material="glass"] body.nr-overview-active #maincontent .nr{margin:0 auto;padding:10px 0 24px}
+}
+/* The native theme's #maincontent rule otherwise squares off all buttons,
+ * including our circular shortcuts and action pills on a real LuCI route. */
+#maincontent .nr[data-material="glass"] button.nr-control,
+#maincontent .nr[data-material="glass"] .nr-event-filters button{border-radius:999px}
+#maincontent .nr[data-material="glass"] .nr-top select.nr-control,
+#maincontent .nr[data-material="glass"] :is(.nr-tabs,.nr-segments) button{border-radius:14px}
+#maincontent .nr[data-material="glass"] button.nr-map-band{border-radius:11px}
+#maincontent .nr[data-material="glass"] .nr-secondary-grid button.nr-card{border-radius:18px}
+@media(min-width:1100px){
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li>a::before{
+  content:"";width:18px;height:18px;flex:none;background:var(--ng-nav-icon,currentColor);
+  mask:var(--ng-nav-path) center/contain no-repeat;-webkit-mask:var(--ng-nav-path) center/contain no-repeat
+ }
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li{--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='4' width='6' height='6' rx='2'/%3E%3Crect x='14' y='4' width='6' height='6' rx='2'/%3E%3Crect x='4' y='14' width='6' height='6' rx='2'/%3E%3Crect x='14' y='14' width='6' height='6' rx='2'/%3E%3C/svg%3E")}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/status/"]){--ng-nav-icon:#00a98f;--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-8 4 16 3-8h5'/%3E%3C/svg%3E")}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/system/"]){--ng-nav-icon:#df7a20;--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M3 7h8m5 0h5M3 17h3m5 0h10'/%3E%3Ccircle cx='13.5' cy='7' r='2.5'/%3E%3Ccircle cx='8.5' cy='17' r='2.5'/%3E%3C/svg%3E")}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/network/"]){--ng-nav-icon:var(--ng-accent);--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='9'/%3E%3Cpath d='M3 12h18'/%3E%3C/svg%3E")}
+ html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href$="/admin/logout"]){--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M11 4H4v16h7m3-12 4 4-4 4m-6-4h10'/%3E%3C/svg%3E")}
+}
+@media(max-width:650px){.nr[data-material="glass"] .nr-dialog:not(.nr-update-dialog){border-radius:0;border:0}}
+@media(forced-colors:active){.nr[data-material="glass"] .nr-material[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
