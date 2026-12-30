@@ -27,7 +27,7 @@ def populate(state):
   v=round(-61+2*math.sin(i*.22)+math.sin(i*.73))
   rows.append(dict(epoch=now-(120-i)*30,uptime=18312+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=v,noise=-94,snr=v+94,rxPhy=720.6,txPhy=648.5,state='up',ping='ok',latency=.5+(i%7)*.15,gateway='192.0.2.1',rx=2.+(i%7)*.4,tx=.3+(i%3)*.2))
  state.history=dict(version=1,state='ok',now=now,samples=rows,radios=[],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=d['aps'][1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up')])
- state.status=dict(state='current',current='0.1.1',configured=True,canUpdate=True,checked=now)
+ state.status=dict(state='current',current='0.1.2',configured=True,canUpdate=True,checked=now)
 
 def show(page,url):
  page.goto(url);page.locator('.nr-map-flow').wait_for(timeout=15000)

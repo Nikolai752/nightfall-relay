@@ -42,7 +42,7 @@ with sync_playwright() as pw:
         pg.evaluate('''(src)=>{const v=new Function('view','rpc','L',src)({extend:x=>x},{declare:spec=>async()=>{
             if(spec.object==='session')return false;
             if(spec.object==='nightfall.relay.names')return {ok:true,manual:{},upstream:{},now:Math.floor(Date.now()/1000)};
-            if(spec.object==='nightfall.relay.update'&&spec.method==='status')return {state:'unconfigured',current:'0.1.1',configured:false,canUpdate:false,error:'key_missing'};
+            if(spec.object==='nightfall.relay.update'&&spec.method==='status')return {state:'unconfigured',current:'0.1.2',configured:false,canUpdate:false,error:'key_missing'};
             if(spec.object==='nightfall.relay'&&spec.method==='snapshot')return structuredClone(window.data);
             if(spec.object==='nightfall.relay'&&['history','clientHistory'].includes(spec.method))return structuredClone(window.historyFixture);
             throw Error('Unexpected RPC: '+spec.object+'.'+spec.method);
