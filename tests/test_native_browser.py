@@ -454,6 +454,7 @@ with tempfile.TemporaryDirectory() as td:
   page.goto(base+'overview?fixture-theme=relay');page.locator('.nr-map-flow').wait_for(timeout=15000);page.locator('header .nr-nav-mark').wait_for(timeout=10000);page.wait_for_function('window.L.loaded===true')
   assert v in page.locator('.nr-foot').inner_text() and asset_requested([page.locator('#nr-css').get_attribute('href')],'dashboard.css',ui_revision)
   assert page.locator('link[href*="nightfall-relay/cascade.css"]').count()==1
+  assert page.locator('link[href*="nightfall-relay/cascade.css"]').get_attribute('href')=='/luci-static/nightfall-relay/cascade.css?v=relay-shell-1'
   assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not errors,errors
   context.close();print('PASS: native Nightfall Relay global theme entrypoint + stock Bootstrap fallback imports')
   # The geometry is checked in screen coordinates, not by comparing the

@@ -778,8 +778,8 @@ function details(root,renamed){
  return {open,openBand,openSection,update,poll,renameAccess,visibility(){token++;historyAt=-Infinity},history(h){uplinkHistory=h;if(selected&&selected.startsWith('link|')){setLinkHistory();update(latest,latestWall,false,false)}},dispose(){token++;returnScroll=null;if(dialog.open)dialog.close();selected=null;section=null;opener=null;dgraph=null}};
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
-const updaterVersion='0.1.2';
-const uiRevision='0.1.2';
+const updaterVersion='0.1.3';
+const uiRevision='0.1.3';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.
@@ -936,9 +936,12 @@ function shellBrand(){
  logo.setAttribute('aria-hidden','true');brand.classList.add('nr-nav-brand');brand.append(logo,host);
  function privacy(){host.hidden=privacyMode==='screenshot';brand.setAttribute('aria-label','Nightfall Relay'+(hostname&&privacyMode!=='screenshot'?' · '+mask(hostname):''))}
  privacy();
- const burger=el('button','nr-burger',icon('menu'));burger.type='button';burger.setAttribute('aria-label',relayT('Меню',"Menu"));burger.setAttribute('aria-expanded','false');
- burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));header.append(burger);
- return {privacy,restore(){burger.remove();header.classList.remove('nr-menu-open');logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
+ const shared=header.querySelector(':scope > .nr-shell-burger'),burger=shared||el('button','nr-burger',icon('menu'));
+ const oldBurger=shared&&Array.from(shared.childNodes),oldBurgerLabel=shared?.getAttribute('aria-label');
+ if(shared)burger.replaceChildren(icon('menu'));
+ burger.type='button';burger.setAttribute('aria-label',relayT('Меню',"Menu"));burger.setAttribute('aria-expanded','false');
+ if(!shared){burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));header.append(burger)}
+ return {privacy,restore(){if(shared){burger.replaceChildren(...oldBurger);if(oldBurgerLabel===null)burger.removeAttribute('aria-label');else burger.setAttribute('aria-label',oldBurgerLabel);burger.setAttribute('aria-expanded','false')}else burger.remove();header.classList.remove('nr-menu-open');logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
 }
 function placeGroup(l){return l&&goodMac(String(l.bssid||'').toLowerCase())&&Number.isSafeInteger(l.mhz)&&l.mhz>=2400&&l.mhz<=7125&&Number.isSafeInteger(l.width)&&l.width>0?l.bssid.toLowerCase()+'|'+l.mhz+'|'+l.width:null;}
 function seeker(change){
@@ -1100,7 +1103,7 @@ function setup(){
  const root=el('div','nr'), mode=choose(relayT('Оформление страницы',"Page appearance"),[['auto',relayT('Как в системе',"System default")],['light',relayT('Светлая',"Light")],['dark',relayT('Тёмная',"Dark")]]);
  root.dataset.relayUi=updaterVersion;root.dataset.relayUiRevision=uiRevision;
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
- const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
+ const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value;if(document.documentElement.hasAttribute('data-nr-shell-material'))window.dispatchEvent(new CustomEvent('nightfall-relay:appearance',{detail:{mode:mode.value}}))};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
  // The material and the palette are independent. This is a local appearance
  // preference only: never request permissions or write router configuration.
  const material=el('button','nr-control nr-material',[icon('layers'),el('span','',relayT('Стекло',"Glass"))]);
@@ -1110,10 +1113,10 @@ function setup(){
  function paintMaterial(){
   root.dataset.material=glass?'glass':'fluent';material.setAttribute('aria-pressed',String(glass));
   // Only the selected NightfallRelay shell owns LuCI outside this dashboard.
-  if(document.documentElement.hasAttribute('data-nr-shell-material'))document.documentElement.dataset.nrShellMaterial=root.dataset.material;
+  if(document.documentElement.hasAttribute('data-nr-shell-material')){document.documentElement.dataset.nrShellMaterial=root.dataset.material;window.dispatchEvent(new CustomEvent('nightfall-relay:appearance',{detail:{material:root.dataset.material}}))}
   if(glass&&!document.getElementById('nr-glass-css')){
    const link=document.createElement('link');link.id='nr-glass-css';link.rel='stylesheet';
-   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=2';document.head.append(link);
+   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=3';document.head.append(link);
   }
  }
  material.onclick=()=>{glass=!glass;paintMaterial();try{localStorage.setItem('nightfall-relay:material',glass?'glass':'fluent')}catch(_){}};

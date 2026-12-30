@@ -27,7 +27,7 @@ def populate(state):
   v=round(-61+2*math.sin(i*.22)+math.sin(i*.73))
   rows.append(dict(epoch=now-(120-i)*30,uptime=18312+i*30,id=peer,ifname=link['ifname'],bssid=link['bssid'],freq=5180,gap=i==0,signal=v,noise=-94,snr=v+94,rxPhy=720.6,txPhy=648.5,state='up',ping='ok',latency=.5+(i%7)*.15,gateway='192.0.2.1',rx=2.+(i%7)*.4,tx=.3+(i%3)*.2))
  state.history=dict(version=1,state='ok',now=now,samples=rows,radios=[],complete=True,truncated=False,events=[dict(epoch=now-80,previousEpoch=now-110,type='join',mac=d['aps'][1]['clients'][1]['mac'],to=5180),dict(epoch=now-140,previousEpoch=now-170,type='wds-up')])
- state.status=dict(state='current',current='0.1.2',configured=True,canUpdate=True,checked=now)
+ state.status=dict(state='current',current='0.1.3',configured=True,canUpdate=True,checked=now)
 
 def show(page,url):
  page.goto(url);page.locator('.nr-map-flow').wait_for(timeout=15000)
@@ -176,11 +176,26 @@ def run():
       expect(pg.locator('.nr')).to_have_count(0);expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','glass')
       pg.wait_for_function("document.querySelector('#nr-glass-css')?.sheet != null")
       nav=pg.locator('#topmenu > li > a').first;nav.wait_for()
-      for n in (pg.locator('header .brand'),nav):
-       assert n.evaluate("""a=>{const style=getComputedStyle(a);const paper=document.createElement('span');
-        paper.style.color='var(--ng-ink)';document.body.append(paper);const wanted=getComputedStyle(paper).color;paper.remove();
-        return style.color===wanted&&style.textShadow==='none'}"""),('native navigation contrast',tone)
+      for n,token in ((pg.locator('header .brand'),'--ng-ink'),(nav,'--ng-accent-text')):
+       assert n.evaluate("""(a,token)=>{const style=getComputedStyle(a);const paper=document.createElement('span');
+        paper.style.color='var('+token+')';document.body.append(paper);const wanted=getComputedStyle(paper).color;paper.remove();
+        return style.color===wanted&&style.textShadow==='none'}""",token),('native navigation contrast',tone,token)
+      # Native page exposes the same local-only selector. Both directions and
+      # actual route navigation must keep the preference, not just CSS state.
+      tools=pg.locator('header .nr-shell-tools');expect(tools).to_be_visible()
+      glass=tools.locator('.nr-shell-glass');palette=tools.locator('select')
+      expect(glass).to_have_attribute('aria-pressed','true')
+      glass.click();expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','fluent')
+      nav.click();flyout=pg.locator('#topmenu > li.dropdown').first.locator('.dropdown-menu');expect(flyout).to_be_visible()
+      assert active_filter(flyout)=='none'
+      nav.click();expect(flyout).not_to_be_visible()
+      nav.click();expect(flyout).to_be_visible();pg.keyboard.press('Escape');expect(flyout).not_to_be_visible()
+      other='dark' if tone=='light' else 'light';palette.select_option(other)
+      expect(pg.locator('html')).to_have_attribute('data-darkmode',str(other=='dark').lower())
+      palette.select_option(tone);glass.click();expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','glass')
       pg.wait_for_load_state('networkidle');show(pg,url+route)
+      expect(pg.locator('.nr')).to_have_attribute('data-theme',tone)
+      expect(sw).to_have_attribute('aria-pressed','true')
      sw.click();assert active_filter(pg.locator('.nr-map-hero'))=='none';expect(sw).to_have_attribute('aria-pressed','false')
      assert not any(m in ('ledNight','install','set','reboot') for _,m in s.calls)
      assert not errors,errors;print(f'PASS {route} {w} {tone}',flush=True);ctx.close()

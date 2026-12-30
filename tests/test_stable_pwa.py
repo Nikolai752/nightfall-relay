@@ -54,7 +54,7 @@ if args.stock:
    login[theme]=subprocess.check_output(uc+[str(t),str(R),str(stock),'nightfall-relay','0','0',theme])
   assert b'name="luci_password"' in login[theme] and b'name="luci_username"' in login[theme]
   assert b'data-nr-web-app' not in login[theme]
-  assert (b'/nightfall-relay/cascade.css?v=relay-login-2' in login[theme]) == (theme=='nightfall-relay')
+  assert (b'/nightfall-relay/cascade.css?v=relay-shell-1' in login[theme]) == (theme=='nightfall-relay')
  denied=subprocess.check_output(uc+[str(R/'tests/test_route.uc'),str(R/'payload/usr/share/ucode/luci/template/nightfall-relay/overview.ut')]);assert b'PASS' in denied
  print('PASS native ucode stock and optional Relay theme headers, actual Bootstrap login markup and separate route ACL')
 else:

@@ -8,9 +8,12 @@ function shellBrand(){
  logo.setAttribute('aria-hidden','true');brand.classList.add('nr-nav-brand');brand.append(logo,host);
  function privacy(){host.hidden=privacyMode==='screenshot';brand.setAttribute('aria-label','Nightfall Relay'+(hostname&&privacyMode!=='screenshot'?' · '+mask(hostname):''))}
  privacy();
- const burger=el('button','nr-burger',icon('menu'));burger.type='button';burger.setAttribute('aria-label',relayT('Меню',"Menu"));burger.setAttribute('aria-expanded','false');
- burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));header.append(burger);
- return {privacy,restore(){burger.remove();header.classList.remove('nr-menu-open');logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
+ const shared=header.querySelector(':scope > .nr-shell-burger'),burger=shared||el('button','nr-burger',icon('menu'));
+ const oldBurger=shared&&Array.from(shared.childNodes),oldBurgerLabel=shared?.getAttribute('aria-label');
+ if(shared)burger.replaceChildren(icon('menu'));
+ burger.type='button';burger.setAttribute('aria-label',relayT('Меню',"Menu"));burger.setAttribute('aria-expanded','false');
+ if(!shared){burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));header.append(burger)}
+ return {privacy,restore(){if(shared){burger.replaceChildren(...oldBurger);if(oldBurgerLabel===null)burger.removeAttribute('aria-label');else burger.setAttribute('aria-label',oldBurgerLabel);burger.setAttribute('aria-expanded','false')}else burger.remove();header.classList.remove('nr-menu-open');logo.remove();brand.append(...nodes);host.remove();brand.classList.remove('nr-nav-brand');if(oldLabel===null)brand.removeAttribute('aria-label');else brand.setAttribute('aria-label',oldLabel)}};
 }
 function placeGroup(l){return l&&goodMac(String(l.bssid||'').toLowerCase())&&Number.isSafeInteger(l.mhz)&&l.mhz>=2400&&l.mhz<=7125&&Number.isSafeInteger(l.width)&&l.width>0?l.bssid.toLowerCase()+'|'+l.mhz+'|'+l.width:null;}
 function seeker(change){

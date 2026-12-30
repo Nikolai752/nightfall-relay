@@ -408,7 +408,7 @@ body.nr-overview-active:has(.nr[data-theme="light"]){background:#eff3f8}
 @media(max-width:1100px){.nr .nr-mini-trend{display:none}}
 
 /* Alpha18 · layout of the approved concept. */
-.nr{border:0;border-radius:0;background:radial-gradient(800px 420px at 70% -8%,var(--glow),transparent 72%),var(--bg);max-width:1228px;padding:20px 24px;font-family:Inter,"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
+.nr{border:0;border-radius:0;background:radial-gradient(800px 420px at 70% -8%,var(--glow),transparent 72%),var(--bg);max-width:1228px;padding:20px 24px;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
 .nr .nr-kicker{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--dim);letter-spacing:.14em}
 .nr .nr-kicker::before{content:'';width:18px;height:2px;border-radius:2px;background:var(--acc)}
 .nr .nr-top .nr-control{font-size:12px;min-height:34px;border-radius:17px}
@@ -783,3 +783,61 @@ html:has(body.nr-overview-active .nr .nr-dialog[open]),body.nr-overview-active:h
  .nr .nr-top .nr-controls>select{min-width:100px}
  .nr .nr-top .nr-material{padding-inline:7px;gap:4px}
 }
+
+/* Shared component geometry; changing material never rearranges a dashboard.
+ * Its palette and native semantic signals remain independent. */
+.nr{background:transparent;border:0;box-shadow:none}
+.nr .nr-map-hero::before,.nr .nr-kicker::before{display:none}
+.nr .nr-kicker{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--dim)}
+.nr .nr-top h2{color:var(--ink);font-weight:700;font-size:clamp(25px,3vw,31px);letter-spacing:-.03em}
+.nr .nr-link-state{font-size:10px;letter-spacing:.07em}
+.nr .nr-card{border-radius:18px}
+.nr .nr-map{background:none}
+.nr .nr-map-band,.nr .nr-shortcuts a,.nr .nr-dialog :is(.nr-card,.nr-dialog-chart,.nr-modal-map),.nr .nr-led-plan{border-radius:11px}
+.nr .nr-map-band>strong{border:0;border-radius:999px}
+.nr .nr-map-hero>:is(.nr-quick-summary,.nr-map-diagnostics){background:transparent}
+.nr .nr-dialog,.nr .nr-hint[open] p{border-radius:18px}
+.nr .nr-plotbox{border-radius:11px}
+.nr .nr-control,.nr .nr-hint summary{border-radius:999px}
+.nr .nr-top select.nr-control,.nr :is(select,input:not([type=checkbox],[type=radio]),textarea).nr-control{border-radius:14px}
+.nr .nr-segments,.nr .nr-tabs{border:0;border-radius:18px;padding:4px;gap:4px}
+.nr .nr-segments button,.nr .nr-tabs button{border:0;border-radius:14px;padding:4px 10px}
+#maincontent .nr button.nr-control,#maincontent .nr .nr-event-filters button{border-radius:999px}
+#maincontent .nr .nr-top select.nr-control,#maincontent .nr :is(.nr-tabs,.nr-segments) button{border-radius:14px}
+#maincontent .nr :is(select,input:not([type=checkbox],[type=radio]),textarea).nr-control{border-radius:14px}
+#maincontent .nr button.nr-map-band{border-radius:11px}
+#maincontent .nr .nr-secondary-grid button.nr-card{border-radius:18px}
+@media(max-width:650px){.nr .nr-dialog:not(.nr-update-dialog){border-radius:0;border:0}}
+
+/* The regular material uses the same native navigation geometry as Glass. */
+@media(min-width:1100px){
+ html[data-nr-shell-material] body.nr-overview-active>header{
+  box-sizing:border-box;position:fixed;inset:0 auto 0 0;width:var(--nr-rail);height:100vh;height:100dvh;
+  display:flex;flex-flow:column nowrap;align-items:stretch;justify-content:flex-start;gap:8px;
+  padding:14px 10px 12px;border:0;border-radius:0;box-shadow:none;overflow-y:auto;overflow-x:hidden
+ }
+ html[data-nr-shell-material] body.nr-overview-active>header>a.nr-nav-brand{margin:0 0 8px;padding:8px 10px}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu{flex:0 0 auto;align-self:stretch;align-items:stretch;flex-flow:column nowrap;gap:3px}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu>li{width:100%;margin:0}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu>li>a{display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 12px;border:1px solid transparent;border-radius:14px;font:500 14px/1.35 var(--ns-font);color:var(--nr-nav-ink)}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu>li>a::after{margin-inline-start:auto}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu>li>.dropdown-menu{position:static;inset:auto;min-width:0;max-width:100%;margin:3px 0 4px;display:none}
+ html[data-nr-shell-material] body.nr-overview-active>header>#topmenu>li:is(:hover,:focus-within,.open,.nr-shell-open)>.dropdown-menu{display:block;visibility:visible}
+ html[data-nr-shell-material] body.nr-overview-active>header>#indicators{margin-block-start:auto;align-self:stretch}
+ html[data-nr-shell-material] body.nr-overview-active #maincontent{min-width:0;width:100%;max-width:100%;margin:0;padding:16px}
+ html[data-nr-shell-material] body.nr-overview-active #maincontent .nr{margin:0 auto;padding:10px 0 24px}
+}
+body.nr-overview-active > header > #topmenu .dropdown-menu{border-radius:14px}
+.nr .nr-card .nr-hint summary,#maincontent .nr .nr-hint summary{border-radius:999px}
+/* Device profile and modal header follow the same card hierarchy in either
+ * material. The old opaque navy block is no longer a foreign panel. */
+.nr .nr-dialog-head{border-radius:14px;padding-inline:12px}
+.nr .nr-identity{
+ --hero-ink:var(--ink);--hero-dim:var(--dim);--hero-line:var(--edge);
+ border-radius:18px;background:var(--blue-bg);box-shadow:none
+}
+.nr .nr-identity::after{display:none}
+.nr .nr-identity .nr-brandmark{color:var(--acc);border-color:var(--edge);background:var(--card);box-shadow:none}
+.nr .nr-identity .nr-id-detail{background:var(--alt)}
+.nr .nr-identity .nr-id-detail .nr-icon{color:var(--acc)}
+.nr .nr-identity .nr-tag{background:var(--alt);border-color:var(--edge)}

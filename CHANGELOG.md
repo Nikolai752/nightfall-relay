@@ -2,6 +2,20 @@
 
 Nightfall Relay — приложение LuCI, не прошивка устройства. Версии alpha ниже экспериментальные.
 
+## 0.1.3 (стабильный выпуск · stable release · 稳定版)
+
+- RU: Единая компоновка и радиусы Glass и Fluent во всех страницах выбранной темы NightfallRelay. Стекло остаётся отдельным материалом: непрозрачный Fluent по умолчанию, Mica и настоящее размытие в Glass. Настройки оформления доступны в штатном меню и на панели Relay.
+- EN: Shared layout and geometry for Glass and Fluent across the native NightfallRelay theme. Fluent stays opaque and default; Glass retains Mica and real backdrop blur. Appearance controls are available on native pages and the Relay dashboard.
+- 中文：NightfallRelay 主题中的 LuCI 原生页面使用一致的 Glass / Fluent 布局和圆角。默认 Fluent 不透明；Glass 保留 Mica 背景和真实模糊。原生菜单与 Relay 面板均可切换外观。
+
+- RU: Оформлены штатные редакторы, открытые списки/меню, подсказки, подтверждения, поля, вкладки, таблицы и кнопки. Длинные диалоги прокручиваются внутри окна; после закрытия восстанавливается фокус. Исправлено переполнение мобильных страниц интерфейсов, диагностики, зон firewall и списка пакетов. Службы, RPC и данные не изменены; установщик дополнен точным переходом.
+- EN: Consistent native editors, open dropdowns/menus, hints, confirmations, inputs, tabs, tables and actions. Tall dialogs scroll internally and restore the opener focus; narrow Interfaces, Diagnostics, Firewall Zones and package-list layouts no longer spill beyond the viewport. No service, RPC or data changes; the installer recognizes the exact predecessor.
+- 中文：统一原生编辑器、下拉菜单、提示、确认窗口、表单、选项卡、表格和操作按钮。长对话框内部滚动，关闭时恢复原控件焦点；窄屏接口、诊断、防火墙区域及软件包列表不再越界。服务、RPC 和数据不变；安装器识别准确的旧版本。
+
+- RU: Подписанный переход с точного официального TAR 0.1.2 сохраняет настройки, историю RAM и состояния служб; изменённые или смешанные файлы отклоняются, штатный откат проверен на изолированном стенде.
+- EN: Signed upgrade from the exact published 0.1.2 TAR preserves settings, RAM history and service states; modified or mixed files are refused, normal rollback qualified on an isolated fixture.
+- 中文：从准确的官方 0.1.2 TAR 签名升级并保留设置、RAM 历史和服务状态；拒绝修改或混合文件，在隔离环境验证正常回滚。
+
 ## 0.1.2 (стабильный выпуск · stable release · 稳定版)
 
 - RU: Переключатель «Стекло» в панели Relay. Цветовой режим выбирается отдельно; Fluent остаётся по умолчанию. Окно входа и меню получают такое же оформление только при выбранной теме NightfallRelay. Службы и данные не меняются.

@@ -11,7 +11,7 @@ function setup(){
  const root=el('div','nr'), mode=choose(relayT('Оформление страницы',"Page appearance"),[['auto',relayT('Как в системе',"System default")],['light',relayT('Светлая',"Light")],['dark',relayT('Тёмная',"Dark")]]);
  root.dataset.relayUi=updaterVersion;root.dataset.relayUiRevision=uiRevision;
  const match=window.matchMedia('(prefers-color-scheme: dark)');try{const saved=localStorage.getItem('nightfall-relay:skin');if(['auto','light','dark'].includes(saved))mode.value=saved}catch(_){}
- const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
+ const theme=()=>{root.dataset.theme=mode.value==='auto'?(match.matches?'dark':'light'):mode.value;if(document.documentElement.hasAttribute('data-nr-shell-material'))window.dispatchEvent(new CustomEvent('nightfall-relay:appearance',{detail:{mode:mode.value}}))};mode.onchange=()=>{theme();try{localStorage.setItem('nightfall-relay:skin',mode.value)}catch(_){}};theme();match.addEventListener('change',theme);
  // The material and the palette are independent. This is a local appearance
  // preference only: never request permissions or write router configuration.
  const material=el('button','nr-control nr-material',[icon('layers'),el('span','',relayT('Стекло',"Glass"))]);
@@ -21,10 +21,10 @@ function setup(){
  function paintMaterial(){
   root.dataset.material=glass?'glass':'fluent';material.setAttribute('aria-pressed',String(glass));
   // Only the selected NightfallRelay shell owns LuCI outside this dashboard.
-  if(document.documentElement.hasAttribute('data-nr-shell-material'))document.documentElement.dataset.nrShellMaterial=root.dataset.material;
+  if(document.documentElement.hasAttribute('data-nr-shell-material')){document.documentElement.dataset.nrShellMaterial=root.dataset.material;window.dispatchEvent(new CustomEvent('nightfall-relay:appearance',{detail:{material:root.dataset.material}}))}
   if(glass&&!document.getElementById('nr-glass-css')){
    const link=document.createElement('link');link.id='nr-glass-css';link.rel='stylesheet';
-   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=2';document.head.append(link);
+   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=3';document.head.append(link);
   }
  }
  material.onclick=()=>{glass=!glass;paintMaterial();try{localStorage.setItem('nightfall-relay:material',glass?'glass':'fluent')}catch(_){}};

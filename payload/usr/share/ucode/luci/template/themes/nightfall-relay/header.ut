@@ -1,22 +1,154 @@
-{% include('themes/bootstrap/header'); %}
-
-{# Bootstrap versions its own CSS, so also request the current login styles on entry. #}
-{% if (blank_page): %}
-<link rel="stylesheet" href="/luci-static/nightfall-relay/cascade.css?v=relay-login-2">
-{% endif %}
-
-{# One opt-in browser preference, including logged-out screens. Do not read
-   account, session or telemetry; other LuCI themes do not include this hook. #}
+{# Bootstrap owns the native header and the sole theme stylesheet link.
+   Revise only that link's cache key for Relay TAR upgrades; do not load a
+   second copy of the stylesheet or alter any other native header markup. #}
+{% print(replace(render(() => include('themes/bootstrap/header')), /href="\/luci-static\/nightfall-relay\/cascade\.css\?v=[^"]+"/g, 'href="/luci-static/nightfall-relay/cascade.css?v=relay-shell-1"')); %}
 <script>
 (() => {
- let material = 'fluent';
- try { if (localStorage.getItem('nightfall-relay:material') === 'glass') material = 'glass'; } catch (_) {}
- document.documentElement.dataset.nrShellMaterial = material;
- if (material === 'glass' && !document.getElementById('nr-glass-css')) {
-  const link = document.createElement('link');
-  link.id = 'nr-glass-css'; link.rel = 'stylesheet'; link.href = '/luci-static/nightfall-relay/glass.css?v=2';
-  document.head.append(link);
+ const root = document.documentElement;
+ const storage = (key, fallback) => { try { return localStorage.getItem('nightfall-relay:'+key) || fallback; } catch (_) { return fallback; } };
+ const save = (key, value) => { try { localStorage.setItem('nightfall-relay:'+key,value); } catch (_) {} };
+ const mq = window.matchMedia('(prefers-color-scheme: dark)');
+ let material = storage('material','fluent') === 'glass' ? 'glass' : 'fluent';
+ let mode = storage('skin','auto');
+ if (!['auto','light','dark'].includes(mode)) mode = 'auto';
+ let controls;
+ function paint() {
+  root.dataset.nrShellMaterial = material;
+  root.dataset.darkmode = String(mode === 'auto' ? mq.matches : mode === 'dark');
+  if (material === 'glass' && !document.getElementById('nr-glass-css')) {
+   const link = document.createElement('link');
+   link.id = 'nr-glass-css'; link.rel = 'stylesheet'; link.href = '/luci-static/nightfall-relay/glass.css?v=3';
+   document.head.append(link);
+  }
+  if (controls) {
+   controls.glass.setAttribute('aria-pressed',String(material === 'glass'));
+   controls.palette.value = mode;
+  }
  }
+ paint();mq.addEventListener('change',paint);
+ // Relay dashboard owns its controls; mirror their preference to the shell.
+ window.addEventListener('nightfall-relay:appearance', e => {
+  if (['auto','light','dark'].includes(e.detail?.mode)) mode=e.detail.mode;
+  if (['glass','fluent'].includes(e.detail?.material)) material=e.detail.material;
+  paint();
+ });
+ const header = document.querySelector('body > header');
+ if (!header) return;
+ // Let stock LuCI own tooltip creation, content and visibility. Its absolute
+ // placement is based on the anchor, so clamp the real opened tooltip after
+ // text wrapping to the visible viewport (including a narrow/zoomed phone).
+ document.addEventListener('tooltip-open',e=>{
+  const n=e.target;if(!n.matches?.('body > .cbi-tooltip'))return;
+  const vv=window.visualViewport,x=vv?.offsetLeft||0,y=vv?.offsetTop||0,w=vv?.width||innerWidth,h=vv?.height||innerHeight;
+  n.style.maxWidth=Math.max(1,Math.min(320,w-16))+'px';
+  const r=n.getBoundingClientRect(),nx=Math.max(x+8,Math.min(r.left,x+w-r.width-8)),ny=Math.max(y+8,Math.min(r.top,y+h-r.height-8));
+  n.style.left=((parseFloat(n.style.left)||0)+nx-r.left)+'px';
+  n.style.top=((parseFloat(n.style.top)||0)+ny-r.top)+'px';
+ });
+ // Stock dropdown positioning uses its scroll parent's bounds, which can
+ // extend below the actual viewport. Correct only an overflowing open list
+ // after LuCI's own placement (including its 100 ms touch scroll animation).
+ // LuCI keeps ownership of item interaction, scrolling, focus and close.
+ function fitDropdown(sb) {
+  const ul=sb.querySelector(':scope > ul.dropdown');
+  if(!sb.hasAttribute('open')||!ul)return;
+  const vv=window.visualViewport,y=vv?.offsetTop||0,h=vv?.height||innerHeight;
+  const top=y+4,bottom=y+h-4,r=ul.getBoundingClientRect();
+  if(r.top>=top&&r.bottom<=bottom)return;
+  const anchor=sb.getBoundingClientRect(),above=Math.max(0,anchor.top-top),below=Math.max(0,bottom-anchor.bottom);
+  if(anchor.bottom<=top||anchor.top>=bottom)return;
+  const flip=above>below,limit=parseFloat(ul.style.maxHeight)||Infinity;
+  ul.style.maxHeight=Math.max(1,Math.min(limit,flip?above:below))+'px';
+  ul.style.top=flip?'auto':sb.offsetHeight+'px';
+  ul.style.bottom=flip?sb.offsetHeight+'px':'auto';
+ }
+ new MutationObserver(records=>{
+  for(const {target:sb} of records){
+   if(!sb.matches('.cbi-dropdown[open]'))continue;
+   if('ontouchstart'in window)setTimeout(()=>requestAnimationFrame(()=>fitDropdown(sb)),120);
+   else requestAnimationFrame(()=>requestAnimationFrame(()=>fitDropdown(sb)));
+  }
+ }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ let fitFrame=0;
+ function refitDropdown(e) {
+  if(e.target.closest?.('.cbi-dropdown > ul.dropdown'))return; // Preserve list scrolling.
+  const sb=document.querySelector('.cbi-dropdown[open]');
+  if(!sb||fitFrame)return;
+  fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitDropdown(sb)});
+ }
+ document.addEventListener('scroll',refitDropdown,true);
+ window.addEventListener('resize',refitDropdown);
+ window.visualViewport?.addEventListener('resize',refitDropdown);
+ const ru = !root.lang || /^ru(?:-|$)/i.test(root.lang);
+ const t=(r,e)=>ru?r:e;
+ const button = (label, cls) => { const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;return b; };
+ const group=document.createElement('div');group.className='nr-shell-tools';
+ const palette=document.createElement('select');palette.setAttribute('aria-label',t('Оформление страницы','Page appearance'));
+ for(const [v,label] of [['auto',t('Как в системе','System default')],['light',t('Светлая','Light')],['dark',t('Тёмная','Dark')]]) {
+  const o=document.createElement('option');o.value=v;o.textContent=label;palette.append(o);
+ }
+ palette.value=mode;
+ const glass=button(t('Стекло','Glass'),'nr-shell-glass');glass.setAttribute('aria-label',t('Стеклянное оформление','Glass appearance'));
+ glass.onclick=()=>{material=material==='glass'?'fluent':'glass';save('material',material);paint()};
+ palette.onchange=()=>{mode=palette.value;save('skin',mode);paint()};
+ group.append(palette,glass);header.append(group);controls={glass,palette};paint();
+ // Keep the dashboard's original mobile toggle; native pages get the same
+ // menu affordance using the stock LuCI menu nodes, not a second menu tree.
+ const burger=button(t('Меню','Menu'),'nr-burger nr-shell-burger');
+ burger.setAttribute('aria-controls','topmenu');burger.setAttribute('aria-expanded','false');
+ burger.onclick=()=>burger.setAttribute('aria-expanded',String(header.classList.toggle('nr-menu-open')));
+ header.append(burger);
+ header.addEventListener('click',e=>{
+  const a=e.target.closest('#topmenu > li.dropdown > a.menu');
+  if(!a || a.getAttribute('href')!=='#') return;
+  e.preventDefault();
+  const li=a.parentElement,open=!li.classList.contains('nr-shell-open');
+  for(const other of header.querySelectorAll('#topmenu > li.nr-shell-open')){other.classList.remove('nr-shell-open');other.querySelector(':scope > a').setAttribute('aria-expanded','false')}
+  li.classList.toggle('nr-shell-open',open);li.classList.toggle('nr-shell-closed',!open);a.setAttribute('aria-expanded',String(open));
+ });
+ // The same anchor can be reached with a keyboard or a pointer. Escape or
+ // a second activation must win over the CSS :hover / :focus-within rule.
+ header.addEventListener('focusin',e=>{
+  const li=e.target.closest('#topmenu > li.dropdown');
+  if(li&&!li.classList.contains('nr-shell-closed'))li.querySelector(':scope > a')?.setAttribute('aria-expanded','true');
+ });
+ header.addEventListener('focusout',e=>{
+  const li=e.target.closest('#topmenu > li.dropdown');
+  if(li&&!li.contains(e.relatedTarget)){li.classList.remove('nr-shell-closed');if(!li.classList.contains('nr-shell-open'))li.querySelector(':scope > a')?.setAttribute('aria-expanded','false')}
+ });
+ header.addEventListener('pointerout',e=>{
+  const li=e.target.closest('#topmenu > li.dropdown');
+  if(li&&!li.contains(e.relatedTarget)&&!li.contains(document.activeElement))li.classList.remove('nr-shell-closed');
+ });
+ header.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+   const li=e.target.closest('#topmenu > li.dropdown');
+   if(li){li.classList.remove('nr-shell-open');li.classList.add('nr-shell-closed');li.querySelector(':scope > a')?.focus();li.querySelector(':scope > a')?.setAttribute('aria-expanded','false')}
+   else{header.classList.remove('nr-menu-open');burger.setAttribute('aria-expanded','false');if(getComputedStyle(burger).display!=='none')burger.focus()}
+  }
+ });
+ // Stock LuCI owns native modal creation, content, validation and dismissal.
+ // Restore the original opener only if focus was lost when that modal closes;
+ // never steal focus from a control the native handler selected deliberately.
+ let opener=null,active=document.body.classList.contains('modal-overlay-active');
+ const remember=e=>{
+  if(active||document.body.classList.contains('modal-overlay-active')||e.target.closest('#modal_overlay'))return;
+  const n=e.target.closest('button,a[href],input,select,textarea,[tabindex]');
+  if(n&&!n.disabled)opener=n;
+ };
+ document.addEventListener('focusin',remember,true);
+ document.addEventListener('pointerdown',remember,true);
+ new MutationObserver(()=>{
+  const next=document.body.classList.contains('modal-overlay-active');
+  if(active&&!next){
+   const target=opener;requestAnimationFrame(()=>{
+    const current=document.activeElement;
+    if(document.body.classList.contains('modal-overlay-active')||!target?.isConnected||target.disabled||!target.getClientRects().length)return;
+    if(current===document.body||!current||current.closest('#modal_overlay'))target.focus({preventScroll:true});
+   });
+  }
+  active=next;
+ }).observe(document.body,{attributes:true,attributeFilter:['class']});
 })();
 </script>
 

@@ -143,7 +143,7 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
  starts=service_state()['calls'].count('history:start')
  run('install');assert installed==snap();assert service_state()['calls'].count('history:start')==starts
  # Exercise exact stable snapshots on full Git checkouts.
- for rev,manifest in [('01d4708eb0f464a0c03820e1bac85b5402ca8331','0.1.1'),('06fcc79fec0d5dfe34a6fc86ff61ab035df3bc54','0.1.0'),('ba6527b536f5e4e3dbe3e943e253c8faa9b17315','0.1.0-ba6527b')]:
+ for rev,manifest in [('0622a94ac9ddfb5b47687d11bb3a48f73391a859','0.1.2'),('01d4708eb0f464a0c03820e1bac85b5402ca8331','0.1.1'),('06fcc79fec0d5dfe34a6fc86ff61ab035df3bc54','0.1.0'),('ba6527b536f5e4e3dbe3e943e253c8faa9b17315','0.1.0-ba6527b')]:
   if not (R/'.git').exists() or subprocess.run(['git','cat-file','-e',rev],cwd=R).returncode:continue
   for line in (R/'upgrade'/(manifest+'.sha256')).read_text().splitlines():
    checksum,path=line.split()
@@ -155,8 +155,15 @@ state_path.write_text(json.dumps(s));raise SystemExit(1 if bad else rc)
   # Leaving it alongside old files must still reject a mixed installation.
   glass_asset=root/'www/luci-static/nightfall-relay/glass.css'
   assert glass_asset.is_file()
-  mixed=snap();run('check-upgrade',False);assert snap()==mixed
-  glass_asset.unlink()
+  if manifest=='0.1.2':
+   # The last stable already includes Glass. A mixed new stylesheet is still
+   # rejected against the exact published predecessor, before a single write.
+   css=root/'www/luci-static/nightfall-relay/cascade.css';old_css=css.read_bytes()
+   css.write_bytes((pp/'payload/www/luci-static/nightfall-relay/cascade.css').read_bytes())
+   mixed=snap();run('check-upgrade',False);assert snap()==mixed;css.write_bytes(old_css)
+  else:
+   mixed=snap();run('check-upgrade',False);assert snap()==mixed
+   glass_asset.unlink()
   previous=snap();run('check-upgrade');assert snap()==previous
   run('upgrade');assert config.read_text()=='21 7\n';config.unlink()
   assert snap()==installed
