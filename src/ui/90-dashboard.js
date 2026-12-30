@@ -24,7 +24,7 @@ function setup(){
   if(document.documentElement.hasAttribute('data-nr-shell-material'))document.documentElement.dataset.nrShellMaterial=root.dataset.material;
   if(glass&&!document.getElementById('nr-glass-css')){
    const link=document.createElement('link');link.id='nr-glass-css';link.rel='stylesheet';
-   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=1';document.head.append(link);
+   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=2';document.head.append(link);
   }
  }
  material.onclick=()=>{glass=!glass;paintMaterial();try{localStorage.setItem('nightfall-relay:material',glass?'glass':'fluent')}catch(_){}};

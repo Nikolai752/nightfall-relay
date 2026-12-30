@@ -1,15 +1,19 @@
 """Shipped OpenWrt Ucode templates, stock LuCI loader, synthetic RPC; loopback only."""
 import copy, json, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from test_snapshot import fixture, run
 
 def start_native(stock,R,theme='bootstrap'):
  uc=[str(stock/'lib/ld-musl-x86_64.so.1'),'--library-path',f'{stock}/lib:{stock}/usr/lib',str(stock/'usr/bin/ucode'),'-L',str(stock/'usr/lib/ucode')]
  routes=('overview','nightfall-relay')
  rendered={route:subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(R),str(stock),route,'0','0',theme]) for route in routes}
+ native_overview=subprocess.check_output(uc+[str(R/'tests/render_native_route.uc'),str(R),str(stock),'overview','0','1',theme])
  def leaf(title,children=None):return {'title':title,'children':children or {},'satisfied':True}
  menu=leaf('',{'admin':leaf('Администрирование',{'status':leaf('Статус',{'overview':leaf('Обзор'),'nightfall-relay':leaf('Nightfall Relay')}),'system':leaf('Система',{'system':leaf('Система')}),'network':leaf('Сеть',{'network':leaf('Интерфейсы')}),'logout':leaf('Выход')})})
+ # Real LuCI's menu JSON has an order; a schematic without it moves
+ # "Log out" ahead of Status by pure alphabetical coincidence.
+ for index,node in enumerate(menu['children']['admin']['children'].values(),1):node['order']=10*index
  t,fp,_=fixture();sample=run(fp);t.cleanup();sample['system'].update(routerTime='22:41',historyBytes=44*1024,historyLimitBytes=768*1024);sample['ledNight']='23 7'
  for ap in sample['aps']:
   if ap.get('clients'):
@@ -37,7 +41,9 @@ def start_native(stock,R,theme='bootstrap'):
   def do_POST(self):
    req=json.loads(self.rfile.read(int(self.headers['Content-Length'])));self.emit(json.dumps([state.rpc(r) for r in req] if isinstance(req,list) else state.rpc(req)).encode(),'application/json')
   def do_GET(self):
-   q=urlsplit(self.path).path
+   parts=urlsplit(self.path);q=parts.path
+   if q=='/cgi-bin/luci/admin/status/overview' and parse_qs(parts.query).get('stock')==['1']:
+    self.emit(native_overview,'text/html; charset=utf-8');return
    if q in [f'/cgi-bin/luci/admin/status/{r}' for r in routes]:self.emit(rendered[q.rsplit('/',1)[1]],'text/html; charset=utf-8');return
    if q=='/cgi-bin/luci/admin/translations/ru':self.emit(b'window.TR={};','application/javascript');return
    if q=='/cgi-bin/luci/admin/menu':self.emit(json.dumps(menu,ensure_ascii=False).encode(),'application/json');return

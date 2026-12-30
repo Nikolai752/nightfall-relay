@@ -42,6 +42,41 @@ def keep_fits(page):
   val=page.evaluate(f'()=>{{const n={field};return n?[n.scrollWidth,n.clientWidth]:null}}')
   if val:assert val[0]<=val[1]+1,(field,val)
 def active_filter(n):return n.evaluate("n=>getComputedStyle(n).backdropFilter||getComputedStyle(n).webkitBackdropFilter||'none'")
+def material_contract(page,tone,width):
+ # Read from actual main's shipped 'glass' preset, Mica and automatic tone
+ # at 100% (nightfall-openwrt 8f42c81b9071); never compare a mock tile.
+ light=tone=='light'
+ card=page.locator('.nr-map-hero').evaluate("""e=>{const s=getComputedStyle(e);return[s.backgroundColor,
+  s.borderTopColor,s.borderTopLeftRadius,s.color,s.boxShadow,s.backdropFilter||s.webkitBackdropFilter]}""")
+ assert card[:4]==(['rgba(255, 255, 255, 0.42)','rgba(255, 255, 255, 0.62)','18px','rgb(26, 26, 26)'] if light else
+                   ['rgba(30, 34, 52, 0.46)','rgba(255, 255, 255, 0.16)','18px','rgb(255, 255, 255)']),card
+ assert '34px' in card[4] and 'inset' in card[4] and '28px' in card[5] and ('1.9' in card[5] or '190%' in card[5]),card
+ assert page.locator('.nr-top button.nr-material').evaluate("e=>getComputedStyle(e).borderTopLeftRadius")=='999px'
+ assert '12px' in active_filter(page.locator('.nr-top button.nr-material'))
+ body=page.locator('body').evaluate("e=>[getComputedStyle(e).backgroundImage,getComputedStyle(e).backgroundAttachment.split(',')[0]]")
+ assert body[0].count('radial-gradient')==4 and body[1]=='fixed',body
+ box=page.locator('body>header').bounding_box();first=page.locator('.nr-map-hero').bounding_box()
+ if width>=1100:assert box['x']<1 and box['width']>=215 and box['height']>=page.viewport_size['height']-1 and first['x']>=box['width']
+ else:assert box['width']>=width-2 and box['height']<140,(box,width)
+
+def contrast(page,sel):
+ loc=page.locator(sel).first;loc.scroll_into_view_if_needed()
+ meta=loc.evaluate("""n=>{const text=[...n.childNodes].find(v=>v.nodeType===3&&v.textContent.trim());
+ const r=document.createRange();if(text)r.selectNodeContents(text);else r.selectNodeContents(n);const b=r.getBoundingClientRect();
+ const c=document.createElement('canvas'),g=c.getContext('2d');g.fillStyle=getComputedStyle(n).color;g.fillRect(0,0,1,1);
+ const orig=n.getAttribute('style');n.style.setProperty('color','transparent','important');
+ n.style.setProperty('-webkit-text-fill-color','transparent','important');n.style.setProperty('text-shadow','none','important');
+ return {orig,fg:Array.from(g.getImageData(0,0,1,1).data),x:b.x,y:b.y,w:b.width,h:b.height};}""")
+ try:
+  clip={'x':int(meta['x']+1),'y':int(meta['y']+meta['h']*.5),'width':max(1,int(meta['w']-2)),'height':1}
+  data=base64.b64encode(page.screenshot(clip=clip,animations='disabled')).decode()
+  ratio=page.evaluate("""async([b,fg])=>{const i=new Image();i.src='data:image/png;base64,'+b;await i.decode();
+  const c=document.createElement('canvas');c.width=i.width;c.height=1;const g=c.getContext('2d');g.drawImage(i,0,0);
+  const a=g.getImageData(0,0,i.width,1).data,L=v=>v.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((t,x,k)=>t+x*[.2126,.7152,.0722][k],0);
+  const f=L(fg);let min=Infinity;for(let x=0;x<i.width;x+=Math.max(1,Math.floor(i.width/12))){let l=L(Array.from(a.slice(4*x,4*x+4)));min=Math.min(min,(Math.max(l,f)+.05)/(Math.min(l,f)+.05))}return min;}""",[data,meta['fg']])
+  assert ratio>=4.5,(sel,ratio,meta['fg']);return round(ratio,2)
+ finally:loc.evaluate("(n,old)=>old===null?n.removeAttribute('style'):n.setAttribute('style',old)",meta['orig'])
+
 def optical_test(page):
  card=page.locator('.nr-map-hero')
  # Use a sparse, blank margin within the actual clipped panel and a temporary,
@@ -86,12 +121,15 @@ def run():
      show(pg,url+route);sw=pg.locator('.nr-material');expect(sw).to_have_attribute('aria-pressed','false')
      assert active_filter(pg.locator('.nr-map-hero'))=='none'
      sw.focus();sw.press('Space');expect(sw).to_have_attribute('aria-pressed','true');appearance(pg,tone)
-     keep_fits(pg)
+     keep_fits(pg);material_contract(pg,tone,w)
      assert 'blur(' in active_filter(pg.locator('.nr-map-hero')) and active_filter(pg.locator('.nr-map-band').first)=='none'
-     if w in (1280,390):pg.mouse.move(1,1);shot(pg,f'after-{tone}-{w}')
+     if w in (1280,390):
+      pg.evaluate('document.activeElement?.blur()');pg.mouse.move(1,1);shot(pg,f'after-{tone}-{w}')
      for k in ('resources','lan','leds'):
       t=pg.locator(f'[data-section="{k}"]');t.click();d=pg.locator('.nr-dialog[open]');expect(d).to_be_visible();keep_fits(pg);assert 'blur(' in active_filter(d)
-      if k=='resources' and w in (1280,390):shot(pg,f'resources-{tone}-{w}')
+      if k=='resources' and w in (1280,390):
+       shot(pg,f'resources-{tone}-{w}')
+       if args.browser=='chromium':print('Dialog contrast',w,tone,contrast(pg,'.nr-dialog[open] .nr-dialog-title h2, .nr-dialog[open] .nr-dialog-title h3'),flush=True)
       pg.keyboard.press('Escape');expect(d).not_to_be_visible();expect(t).to_be_focused()
      open_close(pg,pg.locator('.nr-map-flow[data-detail]'))
      band=pg.locator('button[data-map-band]').last;band.click();b=pg.locator('.nr-dialog[open]');expect(b).to_be_visible()
@@ -118,11 +156,26 @@ def run():
       nav=pg.locator('#topmenu li.dropdown a.menu').first;nav.focus();expect(pg.locator('#topmenu .dropdown-menu').first).to_be_visible()
       assert 'blur(' in active_filter(pg.locator('#topmenu .dropdown-menu').first);pg.locator('.nr-material').focus()
      if w==1280 and args.browser=='chromium':
+      print('Text contrast',tone,{s:contrast(pg,s) for s in ('.nr-top h2','.nr-kicker','.nr-map-flow>strong','.nr-map-node .nr-min')},flush=True)
       print('Optical SD off/on',tone,optical_test(pg),flush=True)
       session=ctx.new_cdp_session(pg);session.send('Emulation.setEmulatedMedia',{'features':[{'name':'prefers-reduced-transparency','value':'reduce'}]})
       assert active_filter(pg.locator('.nr-map-hero'))=='none';session.detach()
      pg.reload();pg.locator('.nr-map-flow').wait_for();expect(sw).to_have_attribute('aria-pressed','true')
      expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','glass')
+     if w==1280:
+      # Follow the link people actually use to leave Relay. Native Bootstrap
+      # has pale hard-coded nav colours; check both the brand and menu, not
+      # just the dashboard where the previous shell already set good colours.
+      a=pg.locator('a[href$="overview?stock=1"]').first;native_url=a.get_attribute('href')
+      pg.wait_for_load_state('networkidle');pg.goto(url.split('/cgi-bin/',1)[0]+native_url)
+      expect(pg.locator('.nr')).to_have_count(0);expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','glass')
+      pg.wait_for_function("document.querySelector('#nr-glass-css')?.sheet != null")
+      nav=pg.locator('#topmenu > li > a').first;nav.wait_for()
+      for n in (pg.locator('header .brand'),nav):
+       assert n.evaluate("""a=>{const style=getComputedStyle(a);const paper=document.createElement('span');
+        paper.style.color='var(--ng-ink)';document.body.append(paper);const wanted=getComputedStyle(paper).color;paper.remove();
+        return style.color===wanted&&style.textShadow==='none'}"""),('native navigation contrast',tone)
+      pg.wait_for_load_state('networkidle');show(pg,url+route)
      sw.click();assert active_filter(pg.locator('.nr-map-hero'))=='none';expect(sw).to_have_attribute('aria-pressed','false')
      assert not any(m in ('ledNight','install','set','reboot') for _,m in s.calls)
      assert not errors,errors;print(f'PASS {route} {w} {tone}',flush=True);ctx.close()

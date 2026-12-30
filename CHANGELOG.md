@@ -8,6 +8,10 @@ Nightfall Relay — приложение LuCI, не прошивка устро�
 - EN: Optional Liquid Glass for the Relay dashboard, independently of its colour mode. Fluent remains the default. The native menu and login match only in the NightfallRelay LuCI theme. No service or data changes.
 - 中文：Relay 面板可选液态玻璃样式，与配色选择独立；默认仍为 Fluent。仅在使用 NightfallRelay 主题时为 LuCI 菜单和登录窗口应用相同样式。服务及数据不变。
 
+- RU: Используется Mica из пресета Liquid Glass основной темы; на широком экране у панели боковое меню, на телефоне сохранена кнопка меню.
+- EN: Match the main theme’s Mica preset and material. Wide dashboards use a navigation rail; phones retain the existing menu button.
+- 中文：使用主主题的 Mica 预设及玻璃材质；宽屏面板采用侧栏，手机保留原有菜单按钮。
+
 ## 0.1.1 (стабильный выпуск)
 
 ### Русский

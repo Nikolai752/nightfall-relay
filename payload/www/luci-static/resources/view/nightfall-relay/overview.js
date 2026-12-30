@@ -779,7 +779,7 @@ function details(root,renamed){
 }
 const updateEvery=6*60*60*1000, updatePoll=5000, updateAutoKey='nightfall-relay:update-auto:v1', updateLastKey='nightfall-relay:update-last-attempt:v1';
 const updaterVersion='0.1.1';
-const uiRevision='0.1.1-glass.1';
+const uiRevision='0.1.1-glass.2';
 const updateStates=['unconfigured','unavailable','idle','checking','current','available','installing','success','error'];
 const safeVersion=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(v);
 // The backend owns its clock and re-verifies the signature/expiry on install.
@@ -1113,7 +1113,7 @@ function setup(){
   if(document.documentElement.hasAttribute('data-nr-shell-material'))document.documentElement.dataset.nrShellMaterial=root.dataset.material;
   if(glass&&!document.getElementById('nr-glass-css')){
    const link=document.createElement('link');link.id='nr-glass-css';link.rel='stylesheet';
-   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=1';document.head.append(link);
+   link.href=(typeof L.resource==='function'?L.resource('../nightfall-relay/glass.css'):'/luci-static/nightfall-relay/glass.css')+'?v=2';document.head.append(link);
   }
  }
  material.onclick=()=>{glass=!glass;paintMaterial();try{localStorage.setItem('nightfall-relay:material',glass?'glass':'fluent')}catch(_){}};

@@ -8,6 +8,10 @@ Nightfall Relay is a lightweight native LuCI dashboard for an OpenWrt repeater/a
 
 Press **Glass** beside the dashboard colour selector; press again for Fluent. Light, dark and automatic colour selection work independently. This choice is stored only in this browser; switching does not affect the router, cards or RAM history. With the optional **NightfallRelay** LuCI theme the native menu and sign-in form share the material; with other LuCI themes it is confined to the Relay dashboard. Reduced transparency, increased contrast and browsers without backdrop blur use opaque surfaces.
 
+The [main theme’s Liquid Glass preset](https://github.com/Nikolai752/nightfall-openwrt/tree/8f42c81b9071901a027391f47241bae37cefa625) supplies the four Mica glows, card fill and opacity, rim and inner highlight. From 1100 px the dashboard’s native menu sits on the left; phones keep the existing menu button. This does not add primary-router functions to the repeater.
+
+Beside the main theme: [light](screenshots/glass-vs-nightfall-light.webp) · [dark](screenshots/glass-vs-nightfall-dark.webp) · [phone](screenshots/glass-vs-nightfall-phone.webp).
+
 [Light desktop](screenshots/glass-after-light-1280.webp) · [Dark desktop](screenshots/glass-after-dark-1280.webp) · [Phone](screenshots/glass-after-light-390.webp) · [Resources dialog](screenshots/glass-resources-dark-390.webp). Actual LuCI interface with synthetic data.
 
 ## Get started safely

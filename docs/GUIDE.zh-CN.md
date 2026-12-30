@@ -8,6 +8,10 @@ Nightfall Relay 是 OpenWrt 中继器/接入点的轻量原生 LuCI 应用，不
 
 在面板顶部的配色选择器旁点击 **Glass（玻璃）**，再次点击即可恢复 Fluent。浅色、深色和跟随系统的选项不受影响。此设置仅保存在当前浏览器中，不会更改路由器、卡片或内存中的历史数据。选用 **NightfallRelay** 作为 LuCI 主题时，原生菜单和登录窗口也使用此样式；使用其他 LuCI 主题时，仅 Relay 面板受影响。系统要求降低透明度、提高对比度或浏览器不支持背景模糊时，界面使用不透明背景。
 
+外观与[主路由主题的 Liquid Glass 预设](https://github.com/Nikolai752/nightfall-openwrt/tree/8f42c81b9071901a027391f47241bae37cefa625)一致：Mica 的四处渐变、卡片填充色与透明度、边框和内高光。在宽度至少 1100 px 的面板上，原生菜单位于左侧；手机仍使用原有的菜单按钮。不会向中继器添加主路由器的功能。
+
+与主路由主题对比：[浅色](screenshots/glass-vs-nightfall-light.webp) · [深色](screenshots/glass-vs-nightfall-dark.webp) · [手机](screenshots/glass-vs-nightfall-phone.webp)。
+
 [桌面浅色](screenshots/glass-after-light-1280.webp) · [桌面深色](screenshots/glass-after-dark-1280.webp) · [手机](screenshots/glass-after-light-390.webp) · [资源窗口](screenshots/glass-resources-dark-390.webp)。截图为真实 LuCI 界面，使用模拟数据。
 
 ## 安全安装
