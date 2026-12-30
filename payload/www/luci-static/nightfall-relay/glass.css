@@ -45,7 +45,7 @@ html[data-nr-shell-material="glass"] body,body.nr-overview-active:has(.nr[data-m
 .nr[data-material="glass"]{
  --ink:var(--ng-ink);--dim:var(--ng-muted);--acc:var(--ng-accent-text);--edge:var(--ng-divider);
  --card:var(--ng-paper);--alt:var(--ng-inset);--map-band:var(--ng-inset);--map-dot:var(--ng-mark);
- background:transparent;border:0;box-shadow:none;font-family:var(--ng-font);
+ background:transparent;border:0;box-shadow:none;
 }
 /* Actual cards use the primary preset's exact material. No new GPU layers
  * per station, metric, icon or sample. State colours stay meaningful. */
@@ -90,7 +90,11 @@ html[data-nr-shell-material="glass"] #modal_overlay>.modal{
 .nr[data-material="glass"] .nr-top .nr-material[aria-pressed=true],
 .nr[data-material="glass"] :is(.nr-segments,.nr-event-filters) button[aria-pressed=true]{
  color:var(--ng-accent-text);background:color-mix(in srgb,var(--ng-accent) 20%,var(--ng-flyout));
- border:1px solid color-mix(in srgb,var(--ng-accent) 48%,var(--ng-stroke));box-shadow:var(--ng-hairline)
+ border-color:color-mix(in srgb,var(--ng-accent) 48%,var(--ng-stroke));box-shadow:var(--ng-hairline)
+}
+/* Keep the active segment outline without changing its measured width. */
+.nr[data-material="glass"] .nr-segments button[aria-pressed=true]{
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ng-accent) 48%,var(--ng-stroke)),var(--ng-hairline)
 }
 .nr[data-material="glass"] .nr-segments,.nr[data-material="glass"] .nr-tabs{
  border:0;background:var(--ng-mark);border-radius:18px;padding:4px;gap:4px

@@ -23,9 +23,9 @@ def populate(state):
 
 _,state,server,url=start_native(a.stock.resolve(),project,'nightfall-relay')
 details=['.nr-dialog[open]','.nr-dialog[open] .nr-dialog-head','.nr-dialog[open] .nr-dialog-frame','.nr-dialog[open] .nr-control','.nr-dialog[open] select','.nr-dialog[open] input','.nr-dialog[open] .nr-dialog-chart','.nr-dialog[open] .nr-card','.nr-dialog[open] .nr-name-provenance','.nr-dialog[open] .nr-type-choice','.nr-dialog[open] .nr-tabs','.nr-dialog[open] .nr-segments','.nr-dialog[open] .nr-confirm','.nr-dialog[open] .nr-line']
-main=['header','#topmenu','.nr-map-hero','.nr .nr-top','.nr-top .nr-control','.nr-top select','.nr .nr-card','.nr-map-band','.nr .nr-segments','.nr .nr-tabs','.nr .nr-shortcuts a','.nr .nr-secondary-grid','.nr .nr-hint summary']
+main=['header','#topmenu','.nr-map-hero','.nr .nr-top','.nr-top .nr-control','.nr-top select','.nr .nr-card','.nr-map-band','.nr .nr-segments','.nr .nr-segments button','.nr .nr-tabs','.nr .nr-shortcuts a','.nr .nr-secondary-grid','.nr .nr-hint summary']
 def read(pg, selectors):
- return pg.evaluate("""ss=>Object.fromEntries(ss.map(q=>[q,[...document.querySelectorAll(q)].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').slice(0,20).map(e=>{let s=getComputedStyle(e),b=e.getBoundingClientRect();return {text:e.textContent.trim().slice(0,35),rect:[b.x,b.y,b.width,b.height].map(Math.round),radius:s.borderTopLeftRadius,bg:s.backgroundColor,ink:s.color,blur:s.backdropFilter||s.webkitBackdropFilter||'none',border:s.borderTopColor,shadow:s.boxShadow}})]))""",selectors)
+ return pg.evaluate("""ss=>Object.fromEntries(ss.map(q=>[q,[...document.querySelectorAll(q)].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').slice(0,20).map(e=>{let s=getComputedStyle(e),b=e.getBoundingClientRect();return {text:e.textContent.trim().slice(0,35),rect:[b.x,b.y,b.width,b.height].map(Math.round),radius:s.borderTopLeftRadius,font:[s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight],bg:s.backgroundColor,ink:s.color,blur:s.backdropFilter||s.webkitBackdropFilter||'none',border:s.borderTopColor,shadow:s.boxShadow}})]))""",selectors)
 def snapshot(pg,label,mode,tone,w):
  data=read(pg, main if label=='main' else details if label not in ('menu','seek','hint') else {'menu':['header','#topmenu','.dropdown-menu','.dropdown-menu a'],'seek':['.nr-seek','.nr-seek .nr-control','.nr-seek input'],'hint':['.nr-hint[open] p']}[label])
  over=pg.evaluate("()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll('dialog[open]')].map(e=>e.scrollWidth-e.clientWidth)]")
@@ -133,7 +133,7 @@ if a.strict:
   f,g=rows[i:i+2]
   assert (f['w'],f['tone'])==(g['w'],g['tone'])
   for state,selectors in {
-    'main':['header','#topmenu','.nr-map-hero','.nr .nr-top','.nr-top select','.nr-map-band','.nr .nr-tabs','.nr .nr-segments'],
+    'main':['header','#topmenu','.nr-map-hero','.nr .nr-top','.nr-top select','.nr-map-band','.nr .nr-tabs','.nr .nr-segments','.nr .nr-segments button'],
     'resources':['.nr-dialog[open]','.nr-dialog[open] .nr-dialog-head','.nr-dialog[open] .nr-control','.nr-dialog[open] .nr-card'],
     'client':['.nr-dialog[open]','.nr-dialog[open] select','.nr-dialog[open] input','.nr-dialog[open] .nr-tabs'],
     'update':['.nr-dialog[open]','.nr-dialog[open] .nr-control'],
@@ -148,5 +148,6 @@ if a.strict:
      # Width & height and radius; transient crop/vertical scroll and menu
      # placement are assessed separately with overflow checks.
      assert b['radius']==a['radius'],(f['w'],f['tone'],state,sel,b['radius'],a['radius'])
+     if sel.startswith('.nr .nr-segments'):assert b['font']==a['font'],(f['w'],f['tone'],state,sel,b['font'],a['font'])
      assert max(abs(u-v) for u,v in zip(b['rect'][2:],a['rect'][2:]))<=2,(f['w'],f['tone'],state,sel,b['rect'],a['rect'])
  print('PARITY: actual matched layout and material of Relay open states, no overflow, CSS or RPC regression')

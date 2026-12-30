@@ -64,7 +64,7 @@ html[data-nr-shell-material]{
  --ns-warn:#8a491a;--ns-warn-bg:#fff0d9;--ns-bad:#a52a35;--ns-bad-bg:#fbe7e9;
  --ns-surface:var(--ns-paper);--ns-flyout:var(--ns-paper);--ns-overlay:var(--ns-paper);
  --ns-line:var(--ns-edge);--ns-depth:0 3px 14px rgb(26 47 76 / 6%);--ns-filter:none;--ns-action-filter:none;
- --ns-font:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,Roboto,Arial,sans-serif;
+ --ns-font:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
  --background-color-high:var(--ns-paper);--background-color-medium:var(--ns-inset);--background-color-low:var(--ns-inset);
  --text-color-highest:var(--ns-ink);--text-color-high:var(--ns-ink);--text-color-medium:var(--ns-muted);--text-color-low:var(--ns-muted);
  --border-color-high:var(--ns-edge);--border-color-medium:var(--ns-edge);--border-color-low:var(--ns-edge);

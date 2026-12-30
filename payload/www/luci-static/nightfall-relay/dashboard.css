@@ -408,7 +408,7 @@ body.nr-overview-active:has(.nr[data-theme="light"]){background:#eff3f8}
 @media(max-width:1100px){.nr .nr-mini-trend{display:none}}
 
 /* Alpha18 · layout of the approved concept. */
-.nr{border:0;border-radius:0;background:radial-gradient(800px 420px at 70% -8%,var(--glow),transparent 72%),var(--bg);max-width:1228px;padding:20px 24px;font-family:Inter,"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
+.nr{border:0;border-radius:0;background:radial-gradient(800px 420px at 70% -8%,var(--glow),transparent 72%),var(--bg);max-width:1228px;padding:20px 24px;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
 .nr .nr-kicker{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--dim);letter-spacing:.14em}
 .nr .nr-kicker::before{content:'';width:18px;height:2px;border-radius:2px;background:var(--acc)}
 .nr .nr-top .nr-control{font-size:12px;min-height:34px;border-radius:17px}

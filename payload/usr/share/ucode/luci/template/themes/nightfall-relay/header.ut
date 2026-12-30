@@ -1,7 +1,7 @@
-{% include('themes/bootstrap/header'); %}
-
-{# Bootstrap versions its assets by the firmware revision, not the Relay TAR. #}
-<link rel="stylesheet" href="/luci-static/nightfall-relay/cascade.css?v=relay-shell-1">
+{# Bootstrap owns the native header and the sole theme stylesheet link.
+   Revise only that link's cache key for Relay TAR upgrades; do not load a
+   second copy of the stylesheet or alter any other native header markup. #}
+{% print(replace(render(() => include('themes/bootstrap/header')), /href="\/luci-static\/nightfall-relay\/cascade\.css\?v=[^"]+"/g, 'href="/luci-static/nightfall-relay/cascade.css?v=relay-shell-1"')); %}
 <script>
 (() => {
  const root = document.documentElement;
