@@ -121,6 +121,10 @@ def run():
      show(pg,url+route);sw=pg.locator('.nr-material');expect(sw).to_have_attribute('aria-pressed','false')
      assert active_filter(pg.locator('.nr-map-hero'))=='none'
      sw.focus();sw.press('Space');expect(sw).to_have_attribute('aria-pressed','true');appearance(pg,tone)
+     # Glass is lazy-loaded on purpose. Wait for the real stylesheet response,
+     # not just the synchronous ARIA/material flag; still assert the exact
+     # computed material, geometry and rendered pixels without fallback.
+     pg.wait_for_function("document.querySelector('#nr-glass-css')?.sheet != null")
      keep_fits(pg);material_contract(pg,tone,w)
      assert 'blur(' in active_filter(pg.locator('.nr-map-hero')) and active_filter(pg.locator('.nr-map-band').first)=='none'
      if w in (1280,390):
@@ -162,6 +166,7 @@ def run():
       assert active_filter(pg.locator('.nr-map-hero'))=='none';session.detach()
      pg.reload();pg.locator('.nr-map-flow').wait_for();expect(sw).to_have_attribute('aria-pressed','true')
      expect(pg.locator('html')).to_have_attribute('data-nr-shell-material','glass')
+     pg.wait_for_function("document.querySelector('#nr-glass-css')?.sheet != null")
      if w==1280:
       # Follow the link people actually use to leave Relay. Native Bootstrap
       # has pale hard-coded nav colours; check both the brand and menu, not
