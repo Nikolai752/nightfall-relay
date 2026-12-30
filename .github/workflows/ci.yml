@@ -74,6 +74,7 @@ jobs:
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha23
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=alpha25
           python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=0.1.1
+          python3 -B tests/test_update_backend.py "$RUNNER_TEMP/relay-native/rootfs" --stable-from=0.1.2
       - name: Browser fixture
         run: |
           python3 -m pip install 'playwright==1.62.0'
@@ -115,3 +116,55 @@ jobs:
             dist/nightfall-relay-*.tar.gz
             dist/nightfall-relay-*.tar.gz.sha256
           if-no-files-found: error
+  native-materials:
+    name: Native LuCI material matrix (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Pinned OpenWrt fixture
+        run: sh scripts/fetch-openwrt-test-root.sh "$RUNNER_TEMP/relay-native"
+      - name: Browser fixture
+        run: |
+          python3 -m pip install 'playwright==1.62.0'
+          python3 -m playwright install --with-deps "${{ matrix.browser }}"
+      - name: All native routes, light and dark, Glass and Fluent
+        run: |
+          set -eu
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-layout" --layout-only --strict
+      - name: Open real LuCI menus, dropdowns and editors safely
+        run: |
+          set -eu
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-popups" --widths 390 1280 --strict --routes admin/system/system admin/system/admin/dropbear admin/network/dns admin/network/network admin/network/firewall/zones admin/system/package-manager
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-toolbar" --layout-only --shell-controls --widths 390 1280 --strict --routes admin/network/dns
+      - name: Traverse native internal tabs without applying configuration
+        run: |
+          set -eu
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-tabs" --layout-only --tabs --strict --widths 390 1280 --tones light --routes admin/system/system admin/system/mounts admin/network/wireless admin/network/network admin/network/routes admin/network/dhcp admin/network/dns admin/system/package-manager admin/network/firewall/zones admin/network/firewall/forwards admin/network/firewall/rules admin/network/firewall/snats
+      - name: Populated process and package tables; real confirmation and feedback
+        run: |
+          set -eu
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-populated" --layout-only --populated --strict --routes admin/status/processes admin/system/package-manager
+          python3 -B tests/native_matrix.py --project . --stock "$RUNNER_TEMP/relay-native/rootfs" --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/native-extras" --widths 390 1280 --strict --extras --routes admin/system/package-manager
+      - name: Relay geometry and real open-window matrix
+        run: |
+          python3 -B tests/test_relay_geometry.py "$RUNNER_TEMP/relay-native/rootfs" --project . --browser "${{ matrix.browser }}" --output "$RUNNER_TEMP/relay-geometry" --strict
+      - name: Native material reports (synthetic telemetry)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: relay-native-materials-${{ matrix.browser }}
+          path: |
+            ${{ runner.temp }}/native-*/summary.json
+            ${{ runner.temp }}/native-*/audit.json
+            ${{ runner.temp }}/relay-geometry/audit.json
+          if-no-files-found: warn

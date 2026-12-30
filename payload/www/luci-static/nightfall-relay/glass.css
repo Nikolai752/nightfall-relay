@@ -74,7 +74,7 @@ html[data-nr-shell-material="glass"] #modal_overlay>.modal{
  box-shadow:var(--ng-depth);-webkit-backdrop-filter:var(--ng-filter);backdrop-filter:var(--ng-filter)
 }
 .nr[data-material="glass"] .nr-dialog::backdrop{background:var(--ng-scrim)}
-.nr[data-material="glass"] .nr-dialog-head{background:var(--ng-paper);color:var(--ng-ink);border-color:var(--ng-divider)}
+.nr[data-material="glass"] .nr-dialog-head{background:var(--ng-flyout);color:var(--ng-ink);border-color:var(--ng-divider);-webkit-backdrop-filter:var(--ng-action-filter);backdrop-filter:var(--ng-action-filter)}
 .nr[data-material="glass"] .nr-plotbox{border-radius:11px}
 .nr[data-material="glass"] .nr-control,.nr[data-material="glass"] .nr-hint summary{
  background:var(--ng-inset);color:var(--ng-ink);border:1px solid var(--ng-divider);border-radius:999px;box-shadow:var(--ng-hairline)
@@ -167,16 +167,20 @@ body.nr-overview-active:has(.nr[data-material="glass"])>header .nr-nav-mark svg{
 #maincontent .nr[data-material="glass"] :is(.nr-tabs,.nr-segments) button{border-radius:14px}
 #maincontent .nr[data-material="glass"] button.nr-map-band{border-radius:11px}
 #maincontent .nr[data-material="glass"] .nr-secondary-grid button.nr-card{border-radius:18px}
-@media(min-width:1100px){
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li>a::before{
-  content:"";width:18px;height:18px;flex:none;background:var(--ng-nav-icon,currentColor);
-  mask:var(--ng-nav-path) center/contain no-repeat;-webkit-mask:var(--ng-nav-path) center/contain no-repeat
- }
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li{--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='4' width='6' height='6' rx='2'/%3E%3Crect x='14' y='4' width='6' height='6' rx='2'/%3E%3Crect x='4' y='14' width='6' height='6' rx='2'/%3E%3Crect x='14' y='14' width='6' height='6' rx='2'/%3E%3C/svg%3E")}
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/status/"]){--ng-nav-icon:#00a98f;--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-8 4 16 3-8h5'/%3E%3C/svg%3E")}
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/system/"]){--ng-nav-icon:#df7a20;--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M3 7h8m5 0h5M3 17h3m5 0h10'/%3E%3Ccircle cx='13.5' cy='7' r='2.5'/%3E%3Ccircle cx='8.5' cy='17' r='2.5'/%3E%3C/svg%3E")}
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href*="/admin/network/"]){--ng-nav-icon:var(--ng-accent);--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='9'/%3E%3Cpath d='M3 12h18'/%3E%3C/svg%3E")}
- html[data-nr-shell-material="glass"] body.nr-overview-active>header #topmenu>li:has(a[href$="/admin/logout"]){--ng-nav-path:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M11 4H4v16h7m3-12 4 4-4 4m-6-4h10'/%3E%3C/svg%3E")}
-}
 @media(max-width:650px){.nr[data-material="glass"] .nr-dialog:not(.nr-update-dialog){border-radius:0;border:0}}
 @media(forced-colors:active){.nr[data-material="glass"] .nr-material[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
+/* A readable sticky header without an opaque Bootstrap-like stripe. Nested
+ * profile blocks use the glass card's transparent tint, not another GPU layer. */
+.nr[data-material="glass"]{--ng-head:var(--ng-paper)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ @media screen and (forced-colors:none) and (prefers-contrast:no-preference){
+  .nr[data-material="glass"]{--ng-head:color-mix(in srgb,var(--ng-flyout) 62%,var(--ng-inset))}
+ }
+}
+.nr[data-material="glass"] .nr-dialog-head{background:var(--ng-head);border-radius:14px}
+.nr[data-material="glass"] .nr-identity{background:var(--ng-inset);border-color:var(--ng-divider)}
+.nr[data-material="glass"] .nr-identity .nr-brandmark{background:var(--ng-inset);color:var(--ng-accent-text)}
+
+@media (prefers-reduced-transparency:reduce),(forced-colors:active),(prefers-contrast:more),print{
+ .nr[data-material="glass"]{--ng-head:var(--ng-paper)}
+}

@@ -1,7 +1,7 @@
 name: Relay release
 on:
   push:
-    tags: ['v*-alpha*', 'v0.1.1', 'v0.1.2']
+    tags: ['v*-alpha*', 'v0.1.1', 'v0.1.2', 'v0.1.3']
 permissions:
   contents: read
 concurrency:
@@ -33,7 +33,7 @@ jobs:
           set -eu
           v=$(cat VERSION)
           test "$GITHUB_REF_NAME" = "v$v"
-          printf '%s\n' "$v" | grep -Eq '^0\.1\.(1|2|0-alpha[1-9][0-9]{0,4})$'
+          printf '%s\n' "$v" | grep -Eq '^0\.1\.(1|2|3|0-alpha[1-9][0-9]{0,4})$'
           test "$(cat payload/usr/share/nightfall-relay/VERSION)" = "$v"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd dist
@@ -109,7 +109,7 @@ jobs:
           tag="$GITHUB_REF_NAME"
           test "$tag" = "v$v"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          printf '%s\n' "$v" | grep -Eq '^0\.1\.(1|2|0-alpha[1-9][0-9]{0,4})$'
+          printf '%s\n' "$v" | grep -Eq '^0\.1\.(1|2|3|0-alpha[1-9][0-9]{0,4})$'
           archive="dist/nightfall-relay-$v.tar.gz"
           test "$(sha256sum "$archive" | cut -d ' ' -f 1)  ${archive##*/}" = "$(cat "$archive.sha256")"
           set -- "$archive" "$archive.sha256"
